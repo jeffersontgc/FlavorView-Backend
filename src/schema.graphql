@@ -1,0 +1,238 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+type AuthSessionResponse {
+  accessToken: String!
+  accessTokenExpiresAt: DateTime!
+  user: User!
+}
+
+type Category {
+  createdAt: DateTime!
+  deletedAt: DateTime
+  description: String
+  dishes: [Dish!]
+  isActive: Boolean!
+  name: String!
+  restaurant: Restaurant
+  slug: String!
+  sortOrder: Int!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+input CreateOwnerInput {
+  email: String!
+  firstName: String!
+  lastName: String!
+
+  """Initial password, chosen by the root user"""
+  password: String!
+}
+
+input CreateRestaurantInput {
+  address: String
+  city: String
+  country: String
+  coverImageUrl: String
+
+  """Currency prices are stored in"""
+  currency: Currency!
+
+  """Units of the main currency per secondary one"""
+  exchangeRate: Float!
+  isActive: Boolean = true
+  logoUrl: String
+
+  """Commercial name"""
+  name: String!
+
+  """Owner account, created together with the restaurant (same transaction)"""
+  owner: CreateOwnerInput!
+  phone: String
+
+  """Public menu URL (/menu/{slug}); generated from the name when omitted"""
+  slug: String
+
+  """Currencies the menu can switch to"""
+  supportedCurrencies: [Currency!]!
+}
+
+enum Currency {
+  NIO
+  USD
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+type Dish {
+  category: Category
+  createdAt: DateTime!
+  deletedAt: DateTime
+  description: String
+  imageUrl: String
+  isAvailable: Boolean!
+  modelGlbUrl: String
+  modelUsdzUrl: String
+  name: String!
+  options: [DishOption!]
+  price: Float!
+  slug: String!
+  sortOrder: Int!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+type DishOption {
+  createdAt: DateTime!
+  dish: Dish
+  isRequired: Boolean!
+  items: [DishOptionItem!]
+  maxSelections: Int!
+  minSelections: Int!
+  name: String!
+  sortOrder: Int!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+type DishOptionItem {
+  additionalPrice: Float!
+  createdAt: DateTime!
+  dishOption: DishOption
+  name: String!
+  sortOrder: Int!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+type Mutation {
+  createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
+  createRestaurantOwner(args: CreateOwnerInput!, restaurantUuid: String!): SuccessReponse!
+  refreshSession: AuthSessionResponse!
+  removeRestaurant(uuid: String!): SuccessReponse!
+  signIn(args: SignInInput!): AuthSessionResponse!
+  signOut: SuccessReponse!
+  updateMyRestaurant(args: UpdateMyRestaurantInput!): SuccessReponse!
+  updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
+}
+
+type Query {
+  me: User!
+  myRestaurant: Restaurant!
+  ping: String!
+  restaurant(uuid: String!): Restaurant!
+}
+
+type Restaurant {
+  address: String
+  categories: [Category!]
+  city: String
+  country: String
+  coverImageUrl: String
+  createdAt: DateTime!
+  currency: Currency!
+  deletedAt: DateTime
+  exchangeRate: Float!
+  isActive: Boolean!
+  logoUrl: String
+  name: String!
+  phone: String
+  slug: String!
+  supportedCurrencies: [Currency!]!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+type Role {
+  createdAt: DateTime!
+  name: String!
+  updatedAt: DateTime!
+  uuid: String!
+  value: RoleValue!
+}
+
+enum RoleValue {
+  OWNER
+  ROOT
+}
+
+input SignInInput {
+  email: String!
+  password: String!
+}
+
+type SuccessReponse {
+  edutech_game_uuid: String
+  message: String
+  status: String!
+  tenantUuid: String
+  uuid: String
+}
+
+input UpdateMyRestaurantInput {
+  address: String
+  city: String
+  country: String
+  coverImageUrl: String
+
+  """Currency prices are stored in"""
+  currency: Currency
+
+  """Units of the main currency per secondary one"""
+  exchangeRate: Float
+  logoUrl: String
+
+  """Commercial name"""
+  name: String
+  phone: String
+
+  """Public menu URL (/menu/{slug}); generated from the name when omitted"""
+  slug: String
+
+  """Currencies the menu can switch to"""
+  supportedCurrencies: [Currency!]
+}
+
+input UpdateRestaurantInput {
+  address: String
+  city: String
+  country: String
+  coverImageUrl: String
+
+  """Currency prices are stored in"""
+  currency: Currency
+
+  """Units of the main currency per secondary one"""
+  exchangeRate: Float
+  isActive: Boolean = true
+  logoUrl: String
+
+  """Commercial name"""
+  name: String
+  phone: String
+
+  """Public menu URL (/menu/{slug}); generated from the name when omitted"""
+  slug: String
+
+  """Currencies the menu can switch to"""
+  supportedCurrencies: [Currency!]
+}
+
+type User {
+  createdAt: DateTime!
+  deletedAt: DateTime
+  email: String!
+  firstName: String!
+  isActive: Boolean!
+  lastLoginAt: DateTime
+  lastName: String!
+  restaurant: Restaurant
+  role: Role
+  updatedAt: DateTime!
+  uuid: String!
+}

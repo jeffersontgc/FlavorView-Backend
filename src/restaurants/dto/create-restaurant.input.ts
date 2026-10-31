@@ -1,0 +1,120 @@
+import { Field, Float, InputType } from '@nestjs/graphql';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsDefined,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  IsUrl,
+  Matches,
+  Max,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import { CreateOwnerInput } from '../../users/dto/create-owner.input.js';
+import {
+  COLUMN_LENGTH,
+  EXCHANGE_RATE_COLUMN,
+  EXCHANGE_RATE_MAX,
+} from '../../utils/constants.js';
+import { Currency } from '../../utils/enums/restaurants.js';
+import { SLUG_PATTERN } from '../../utils/utils.js';
+
+const trimText = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
+@InputType()
+export class CreateRestaurantInput {
+  @Transform(trimText)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(COLUMN_LENGTH.NAME)
+  @Field(() => String, { description: 'Commercial name' })
+  name: string;
+
+  @IsOptional()
+  @Matches(SLUG_PATTERN, { message: 'slug must be lower-case words joined by dashes' })
+  @MaxLength(COLUMN_LENGTH.SLUG)
+  @Field(() => String, {
+    nullable: true,
+    description: 'Public menu URL (/menu/{slug}); generated from the name when omitted',
+  })
+  slug?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(COLUMN_LENGTH.URL)
+  @Field(() => String, { nullable: true })
+  logoUrl?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(COLUMN_LENGTH.URL)
+  @Field(() => String, { nullable: true })
+  coverImageUrl?: string;
+
+  @IsOptional()
+  @Transform(trimText)
+  @IsString()
+  @Field(() => String, { nullable: true })
+  address?: string;
+
+  @IsOptional()
+  @Transform(trimText)
+  @IsString()
+  @MaxLength(COLUMN_LENGTH.LOCATION)
+  @Field(() => String, { nullable: true })
+  city?: string;
+
+  @IsOptional()
+  @Transform(trimText)
+  @IsString()
+  @MaxLength(COLUMN_LENGTH.LOCATION)
+  @Field(() => String, { nullable: true })
+  country?: string;
+
+  @IsOptional()
+  @Transform(trimText)
+  @IsString()
+  @MaxLength(COLUMN_LENGTH.PHONE)
+  @Field(() => String, { nullable: true })
+  phone?: string;
+
+  @IsEnum(Currency)
+  @Field(() => Currency, { description: 'Currency prices are stored in' })
+  currency: Currency;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsEnum(Currency, { each: true })
+  @Field(() => [Currency], { description: 'Currencies the menu can switch to' })
+  supportedCurrencies: Currency[];
+
+  @IsNumber({ maxDecimalPlaces: EXCHANGE_RATE_COLUMN.scale })
+  @IsPositive()
+  @Max(EXCHANGE_RATE_MAX)
+  @Field(() => Float, { description: 'Units of the main currency per secondary one' })
+  exchangeRate: number;
+
+  @IsOptional()
+  @IsBoolean()
+  @Field(() => Boolean, { nullable: true, defaultValue: true })
+  isActive?: boolean;
+
+  // Required: a restaurant never exists without an owner to manage it.
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => CreateOwnerInput)
+  @Field(() => CreateOwnerInput, {
+    description: 'Owner account, created together with the restaurant (same transaction)',
+  })
+  owner: CreateOwnerInput;
+}

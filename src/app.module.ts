@@ -1,7 +1,28 @@
+import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigType } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { GraphQLModule } from '@nestjs/graphql';
 import { createObserveModule } from '@nestjs/observe';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AnalyticsEventsModule } from './analytics_events/analytics_events.module.js';
 import { AppController } from './app.controller.js';
+import { AppResolver } from './app.resolver.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
+import { CategoriesModule } from './categories/categories.module.js';
+import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
+import { buildGraphQLModuleOptions } from './common/graphql/graphql-module-options.js';
+import { appConfig } from './config/app.config.js';
+import { databaseConfig } from './config/database.config.js';
+import { envValidationSchema } from './config/env.validation.js';
+import { jwtConfig } from './config/jwt.config.js';
+import { DatabaseModule } from './database/database.module.js';
+import { DishesModule } from './dishes/dishes.module.js';
+import { RestaurantsModule } from './restaurants/restaurants.module.js';
+import { RolesModule } from './roles/roles.module.js';
+import { UsersModule } from './users/users.module.js';
+import { THROTTLE_LIMITS } from './utils/constants.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -15,8 +36,39 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'web-be',
     }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [appConfig, databaseConfig, jwtConfig],
+      validationSchema: envValidationSchema,
+    }),
+    // In-memory counters: enough for one instance; several replicas need a
+    // shared storage (Redis) so the limits are not multiplied per replica.
+    ThrottlerModule.forRoot({ throttlers: [THROTTLE_LIMITS.GLOBAL] }),
+    DatabaseModule,
+    GraphQLModule.forRootAsync<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      inject: [appConfig.KEY],
+      useFactory: (config: ConfigType<typeof appConfig>) =>
+        buildGraphQLModuleOptions({
+          isProduction: config.isProduction,
+          isPlaygroundEnabled: config.isGraphqlPlaygroundEnabled,
+        }),
+    }),
+    RolesModule,
+    RestaurantsModule,
+    UsersModule,
+    AuthModule,
+    CategoriesModule,
+    DishesModule,
+    AnalyticsEventsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    // Registered here, before AuthModule's guards: floods are refused before
+    // any authentication work.
+    { provide: APP_GUARD, useClass: GqlThrottlerGuard },
+    AppService,
+    AppResolver,
+  ],
 })
 export class AppModule {}

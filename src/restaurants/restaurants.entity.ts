@@ -1,0 +1,115 @@
+import { Field, Float, ObjectType } from '@nestjs/graphql';
+import {
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  Entity,
+  Index,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+  type Relation,
+} from 'typeorm';
+import { Category } from '../categories/categories.entity.js';
+import {
+  COLUMN_LENGTH,
+  EXCHANGE_RATE_COLUMN,
+} from '../utils/constants.js';
+import { Currency } from '../utils/enums/restaurants.js';
+import { decimalTransformer } from '../utils/transformers.js';
+
+@Entity({ name: 'restaurants' })
+// Partial: a soft-deleted restaurant frees its slug.
+@Index('UQ_restaurants_slug', ['slug'], {
+  unique: true,
+  where: '"deleted_at" IS NULL',
+})
+@ObjectType()
+export class Restaurant {
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_restaurants' })
+  id: number;
+
+  @Column({ type: 'uuid', unique: true })
+  @Field(() => String)
+  uuid: string;
+
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.NAME })
+  @Field(() => String)
+  name: string;
+
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.SLUG })
+  @Field(() => String)
+  slug: string;
+
+  @Column({ name: 'logo_url', type: 'varchar', length: COLUMN_LENGTH.URL, nullable: true })
+  @Field(() => String, { nullable: true })
+  logoUrl: string | null;
+
+  @Column({
+    name: 'cover_image_url',
+    type: 'varchar',
+    length: COLUMN_LENGTH.URL,
+    nullable: true,
+  })
+  @Field(() => String, { nullable: true })
+  coverImageUrl: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  @Field(() => String, { nullable: true })
+  address: string | null;
+
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.LOCATION, nullable: true })
+  @Field(() => String, { nullable: true })
+  city: string | null;
+
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.LOCATION, nullable: true })
+  @Field(() => String, { nullable: true })
+  country: string | null;
+
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.PHONE, nullable: true })
+  @Field(() => String, { nullable: true })
+  phone: string | null;
+
+  // Currency `price` columns are stored in.
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.CURRENCY_CODE })
+  @Field(() => Currency)
+  currency: Currency;
+
+  @Column({
+    name: 'supported_currencies',
+    type: 'varchar',
+    length: COLUMN_LENGTH.CURRENCY_CODE,
+    array: true,
+  })
+  @Field(() => [Currency])
+  supportedCurrencies: Currency[];
+
+  @Column({
+    name: 'exchange_rate',
+    type: 'numeric',
+    ...EXCHANGE_RATE_COLUMN,
+    transformer: decimalTransformer,
+  })
+  @Field(() => Float)
+  exchangeRate: number;
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Field(() => Boolean)
+  isActive: boolean;
+
+  @OneToMany(() => Category, (category) => category.restaurant)
+  @Field(() => [Category], { nullable: true })
+  categories?: Relation<Category[]>;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  @Field(() => Date)
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  @Field(() => Date)
+  updatedAt: Date;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  @Field(() => Date, { nullable: true })
+  deletedAt: Date | null;
+}
