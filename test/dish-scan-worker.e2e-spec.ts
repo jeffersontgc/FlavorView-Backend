@@ -358,23 +358,122 @@ describe('Dish scan worker and KIRI webhook (e2e)', () => {
       ).toBe(false);
     });
 
-    it('fails a scan whose dish was deleted and deletes its photos', async () => {
+    it.each([
+      ['dish', 'dishes', (scan: DishScan) => scan.dishId],
+      [
+        'category',
+        'categories',
+        (_scan: DishScan, categoryId: number) => categoryId,
+      ],
+    ] as const)(
+      'discards a queued scan whose %s was deleted, without calling the provider, and deletes its photos',
+      async (_case, table, idOf) => {
+        const { restaurant, categoryId } = await givenRestaurant();
+        const scan = await givenQueuedScan(restaurant.id, categoryId);
+        const createJob = vi.spyOn(
+          app.get(PhotogrammetryProvider),
+          'createJob',
+        );
+        await dataSource.query(
+          `UPDATE "${table}" SET "deleted_at" = now() WHERE "id" = $1`,
+          [idOf(scan, categoryId)],
+        );
+
+        await app.get(DishScanWorker).tick();
+
+        expect(await findScan(dataSource, scan.uuid)).toMatchObject({
+          status: DishScanStatus.DISCARDED,
+          failureReason: DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
+          lockedUntil: null,
+        });
+        expect(createJob).not.toHaveBeenCalled();
+        expect(existsSync(join(E2E_STORAGE_DIR, 'scans', scan.uuid))).toBe(
+          false,
+        );
+        expect(
+          await dataSource
+            .getRepository(DishScanPhoto)
+            .countBy({ scanId: scan.id }),
+        ).toBe(0);
+      },
+    );
+
+    it('never applies a scan discarded while it was processing at KIRI', async () => {
       const { restaurant, categoryId } = await givenRestaurant();
       const scan = await givenQueuedScan(restaurant.id, categoryId);
-      await dataSource.query(
-        'UPDATE "dishes" SET "deleted_at" = now() WHERE "id" = $1',
-        [scan.dishId],
+      const worker = app.get(DishScanWorker);
+      await worker.tick();
+      expect((await findScan(dataSource, scan.uuid)).status).toBe(
+        DishScanStatus.PROCESSING,
+      );
+      // The owner deletes the dish: the scan is discarded at once
+      await dataSource
+        .getRepository(DishScan)
+        .update(
+          { id: scan.id },
+          {
+            status: DishScanStatus.DISCARDED,
+            nextAttemptAt: secondsAgo(SECONDS_AGO_DUE),
+          },
+        );
+      const getJob = vi.spyOn(app.get(PhotogrammetryProvider), 'getJob');
+
+      await worker.tick();
+
+      expect((await findScan(dataSource, scan.uuid)).status).toBe(
+        DishScanStatus.DISCARDED,
+      );
+      expect(getJob).not.toHaveBeenCalled();
+    });
+
+    it('a lease that expires mid-optimize lets another worker finish exactly once', async () => {
+      const { restaurant, categoryId } = await givenRestaurant();
+      const finishedJobId = `${FAKE_PHOTOGRAMMETRY.JOB_ID_PREFIX}-${Date.now() - FAKE_PHOTOGRAMMETRY.PROCESSING_MS}-x`;
+      const scan = await givenQueuedScan(restaurant.id, categoryId, {
+        status: DishScanStatus.OPTIMIZING,
+        provider: 'fake',
+        providerJobId: finishedJobId,
+      });
+      let releaseSlowOptimizer: (glb: Buffer) => void = () => undefined;
+      const slowOptimize = vi
+        .spyOn(app.get(ModelOptimizer), 'optimize')
+        .mockImplementationOnce(
+          () =>
+            new Promise<Buffer>((resolve) => {
+              releaseSlowOptimizer = resolve;
+            }),
+        );
+      const markReady = vi.spyOn(queue, 'markReady');
+      const otherMarkReady = vi.spyOn(
+        otherProcess.get(DishScanQueueRepository),
+        'markReady',
       );
 
-      await app.get(DishScanWorker).tick();
+      const slowTick = app.get(DishScanWorker).tick();
+      await vi.waitFor(() => expect(slowOptimize).toHaveBeenCalled());
+      // The first worker's lease runs out while its optimizer is still busy
+      await dataSource.query(
+        `UPDATE "dish_scans" SET "locked_until" = now() - interval '1 second' WHERE "id" = $1`,
+        [scan.id],
+      );
+      await otherProcess.get(DishScanWorker).tick();
+      releaseSlowOptimizer(OPTIMIZED_GLB);
+      await slowTick;
 
-      expect(await findScan(dataSource, scan.uuid)).toMatchObject({
-        status: DishScanStatus.FAILED,
-        failureReason: 'El plato fue eliminado.',
+      const ready = await findScan(dataSource, scan.uuid);
+      expect(ready).toMatchObject({
+        status: DishScanStatus.READY,
+        glbKey: `scans/${scan.uuid}/model.glb`,
       });
+      expect(await otherMarkReady.mock.results[0]?.value).toBe(true);
+      expect(await markReady.mock.results[0]?.value).toBe(false);
+      // The late worker leaves the winner's model in place
       expect(
-        existsSync(join(E2E_STORAGE_DIR, 'scans', scan.uuid, 'photos')),
-      ).toBe(false);
+        await readFile(join(E2E_STORAGE_DIR, ready.glbKey as string)),
+      ).toEqual(OPTIMIZED_GLB);
+      expect(
+        await readFile(join(E2E_STORAGE_DIR, ready.usdzKey as string)),
+      ).toEqual(USDZ);
     });
   });
 
