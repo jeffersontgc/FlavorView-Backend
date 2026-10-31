@@ -10,8 +10,10 @@ import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
 import { Category } from '../categories.entity.js';
+import type { CategoriesFilterInput } from '../dto/categories-filter.input.js';
 import type { CreateCategoryInput } from '../dto/create-category.input.js';
 import type { UpdateCategoryInput } from '../dto/update-category.input.js';
+import type { PaginatedCategoryOverviews } from '../models/category-overview.model.js';
 import type { PaginatedCategories } from '../models/paginated-categories.model.js';
 
 // NOT NULL columns: an update may omit them, never send them as null.
@@ -19,6 +21,10 @@ const REQUIRED_FIELDS = ['name', 'sortOrder', 'isActive'] as const satisfies rea
 
 // Menu order; the name breaks ties so pages never shuffle.
 const CATEGORY_ORDER = { sortOrder: 'ASC', name: 'ASC', id: 'ASC' } as const;
+
+// Live dishes of the category being read: a correlated COUNT, so no query per row.
+const DISHES_COUNT_SUBQUERY =
+  '(SELECT COUNT(*) FROM dishes WHERE dishes.category_id = category.id AND dishes.deleted_at IS NULL)';
 
 /**
  * Categories of one restaurant. Every method takes the restaurant it works on
@@ -60,6 +66,41 @@ export class CategoriesService {
       skip: getSkip(take, page),
       take,
     });
+    return { items, pageInfo: formatResponse(page, take, total) };
+  }
+
+  /**
+   * Root console listing across restaurants, each category with its live dish
+   * count. The inner join leaves out categories of deleted restaurants; both
+   * joins are to-one, so offset/limit keeps the raw rows aligned with the
+   * entities and the count is read by index.
+   */
+  async findOverviewPage(
+    { restaurantUuid }: CategoriesFilterInput,
+    { page, take }: PaginationInput,
+  ): Promise<PaginatedCategoryOverviews> {
+    const query = this.categoryRepo
+      .createQueryBuilder('category')
+      .innerJoinAndSelect('category.restaurant', 'restaurant');
+
+    if (restaurantUuid) {
+      query.andWhere('restaurant.uuid = :restaurantUuid', { restaurantUuid });
+    }
+
+    const total = await query.getCount();
+    const { entities, raw } = await query
+      .addSelect(DISHES_COUNT_SUBQUERY, 'dishes_count')
+      .orderBy('restaurant.name', 'ASC')
+      .addOrderBy('category.sortOrder', 'ASC')
+      .addOrderBy('category.id', 'ASC')
+      .offset(getSkip(take, page))
+      .limit(take)
+      .getRawAndEntities<{ dishes_count: string }>();
+
+    const items = entities.map((category, index) => ({
+      category,
+      dishesCount: Number(raw[index].dishes_count),
+    }));
     return { items, pageInfo: formatResponse(page, take, total) };
   }
 

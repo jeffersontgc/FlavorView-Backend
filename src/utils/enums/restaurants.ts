@@ -15,3 +15,11 @@ export enum RestaurantStatus {
 }
 
 registerEnumType(RestaurantStatus, { name: 'RestaurantStatus' });
+
+// Listing filter: "active" = switched on AND owner active; "inactive" = anything else.
+export enum RestaurantState {
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+}
+
+registerEnumType(RestaurantState, { name: 'RestaurantState' });

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { FindOperator } from 'typeorm';
 import { validate as isUuid, v4 as uuidv4 } from 'uuid';
+import { PaginationInput } from '../../common/dto/pagination.input.js';
 import { CATEGORY_MESSAGES, SLUG_SUFFIX_LENGTH } from '../../utils/constants.js';
 import { Category } from '../categories.entity.js';
 import type { UpdateCategoryInput } from '../dto/update-category.input.js';
@@ -206,6 +207,76 @@ describe('CategoriesService', () => {
       const categories = await service.findActiveByRestaurant(OWN_RESTAURANT_ID);
 
       expect(categories.map((category) => category.name)).toEqual(['Entradas', 'Postres']);
+    });
+  });
+
+  describe('findOverviewPage', () => {
+    // Records the builder calls; getRawAndEntities answers the given entities and raw rows, getCount the total.
+    const givenQueryBuilder = (entities: Partial<Category>[], raw: { dishes_count: string }[], total: number) => {
+      const calls = {
+        andWhere: [] as unknown[][],
+        innerJoinAndSelect: [] as unknown[][],
+        addSelect: [] as unknown[][],
+        orderBy: [] as unknown[][],
+        addOrderBy: [] as unknown[][],
+        offset: [] as unknown[][],
+        limit: [] as unknown[][],
+      };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getCount = vi.fn(async () => total);
+      builder.getRawAndEntities = vi.fn(async () => ({ entities, raw }));
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('pairs each category with its dish count as a number, by index', async () => {
+      const first = Object.assign(new Category(), { id: 1, name: 'Entradas' });
+      const second = Object.assign(new Category(), { id: 2, name: 'Postres' });
+      givenQueryBuilder([first, second], [{ dishes_count: '3' }, { dishes_count: '0' }], 2);
+
+      const page = await service.findOverviewPage({}, new PaginationInput());
+
+      expect(page.items).toEqual([
+        { category: first, dishesCount: 3 },
+        { category: second, dishesCount: 0 },
+      ]);
+      expect(page.pageInfo.total).toBe(2);
+    });
+
+    it('counts only live dishes of the category and orders by restaurant, menu order and id', async () => {
+      const calls = givenQueryBuilder([], [], 0);
+
+      await service.findOverviewPage({}, Object.assign(new PaginationInput(), { page: 2, take: 5 }));
+
+      expect(calls.innerJoinAndSelect).toContainEqual(['category.restaurant', 'restaurant']);
+      const [subquery, alias] = calls.addSelect[0] as [string, string];
+      expect(alias).toBe('dishes_count');
+      expect(subquery).toContain('COUNT(*)');
+      expect(subquery).toContain('dishes.deleted_at IS NULL');
+      expect(subquery).toContain('dishes.category_id = category.id');
+      expect(calls.orderBy).toContainEqual(['restaurant.name', 'ASC']);
+      expect(calls.addOrderBy).toEqual([
+        ['category.sortOrder', 'ASC'],
+        ['category.id', 'ASC'],
+      ]);
+      expect(calls.offset).toEqual([[5]]);
+      expect(calls.limit).toEqual([[5]]);
+    });
+
+    it('filters by restaurant uuid only when given', async () => {
+      const calls = givenQueryBuilder([], [], 0);
+      await service.findOverviewPage({}, new PaginationInput());
+      expect(calls.andWhere).toHaveLength(0);
+
+      const restaurantUuid = uuidv4();
+      await service.findOverviewPage({ restaurantUuid }, new PaginationInput());
+      expect(calls.andWhere).toContainEqual(['restaurant.uuid = :restaurantUuid', { restaurantUuid }]);
     });
   });
 

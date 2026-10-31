@@ -106,7 +106,10 @@ export class CreateRestaurantInput {
 
   @IsOptional()
   @IsBoolean()
-  @Field(() => Boolean, { nullable: true, defaultValue: true })
+  @Field(() => Boolean, {
+    nullable: true,
+    description: 'Active when omitted on creation; left unchanged when omitted on update',
+  })
   isActive?: boolean;
 
   // Required: a restaurant never exists without an owner to manage it.

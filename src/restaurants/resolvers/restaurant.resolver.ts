@@ -4,12 +4,15 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
 import { getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
+import { PaginationInput } from '../../common/dto/pagination.input.js';
 import { UUID_VERSION } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
+import { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
 import { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
 import { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
+import { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from '../services/restaurant.service.js';
 
@@ -30,6 +33,18 @@ export class RestaurantResolver {
     uuid: string,
   ): Promise<Restaurant> {
     return this.restaurantService.findByUuid(uuid);
+  }
+
+  // Every restaurant (inactive ones too) with its owner, filtered and paginated.
+  @Roles(Role.ROOT)
+  @Query(() => PaginatedRestaurants)
+  restaurants(
+    @Args('filter', { type: () => RestaurantsFilterInput, nullable: true })
+    filter: RestaurantsFilterInput = new RestaurantsFilterInput(),
+    @Args('pagination', { type: () => PaginationInput, nullable: true })
+    pagination: PaginationInput = new PaginationInput(),
+  ): Promise<PaginatedRestaurants> {
+    return this.restaurantService.findPage(filter, pagination);
   }
 
   @Roles(Role.OWNER)

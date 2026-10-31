@@ -8,6 +8,11 @@ type AuthSessionResponse {
   user: User!
 }
 
+input CategoriesFilterInput {
+  """Only the categories of this restaurant"""
+  restaurantUuid: String
+}
+
 type Category {
   createdAt: DateTime!
   deletedAt: DateTime
@@ -22,9 +27,16 @@ type Category {
   uuid: String!
 }
 
+type CategoryOverview {
+  category: Category!
+  dishesCount: Int!
+}
+
 input CreateCategoryInput {
   description: String
-  isActive: Boolean = true
+
+  """Active when omitted on creation; left unchanged when omitted on update"""
+  isActive: Boolean
 
   """Name shown on the menu (e.g. "Entradas")"""
   name: String!
@@ -116,7 +128,9 @@ input CreateRestaurantInput {
 
   """Units of the main currency per secondary one"""
   exchangeRate: Float!
-  isActive: Boolean = true
+
+  """Active when omitted on creation; left unchanged when omitted on update"""
+  isActive: Boolean
   logoUrl: String
 
   """Commercial name"""
@@ -213,6 +227,13 @@ type Mutation {
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
 
+input OwnersFilterInput {
+  isActive: Boolean
+
+  """Part of the owner full name or email"""
+  search: String
+}
+
 type PageInfo {
   currentPage: Int!
   lastPage: Int!
@@ -226,8 +247,23 @@ type PaginatedCategories {
   pageInfo: PageInfo!
 }
 
+type PaginatedCategoryOverviews {
+  items: [CategoryOverview!]!
+  pageInfo: PageInfo!
+}
+
 type PaginatedDishes {
   items: [Dish!]!
+  pageInfo: PageInfo!
+}
+
+type PaginatedRestaurants {
+  items: [Restaurant!]!
+  pageInfo: PageInfo!
+}
+
+type PaginatedUsers {
+  items: [User!]!
   pageInfo: PageInfo!
 }
 
@@ -305,14 +341,17 @@ type PublicMenuDishOptionItem {
 }
 
 type Query {
+  categories(filter: CategoriesFilterInput, pagination: PaginationInput): PaginatedCategoryOverviews!
   me: User!
   myCategories(pagination: PaginationInput): PaginatedCategories!
   myDish(uuid: String!): Dish!
   myDishes(filter: DishesFilterInput, pagination: PaginationInput): PaginatedDishes!
   myRestaurant: Restaurant!
+  owners(filter: OwnersFilterInput, pagination: PaginationInput): PaginatedUsers!
   ping: String!
   publicMenu(slug: String!): PublicMenu!
   restaurant(uuid: String!): Restaurant!
+  restaurants(filter: RestaurantsFilterInput, pagination: PaginationInput): PaginatedRestaurants!
 }
 
 type Restaurant {
@@ -337,9 +376,20 @@ type Restaurant {
   uuid: String!
 }
 
+enum RestaurantState {
+  ACTIVE
+  INACTIVE
+}
+
 enum RestaurantStatus {
   ACTIVE
   INACTIVE
+}
+
+input RestaurantsFilterInput {
+  """Part of the restaurant name"""
+  search: String
+  state: RestaurantState
 }
 
 type Role {
@@ -370,7 +420,9 @@ type SuccessReponse {
 
 input UpdateCategoryInput {
   description: String
-  isActive: Boolean = true
+
+  """Active when omitted on creation; left unchanged when omitted on update"""
+  isActive: Boolean
 
   """Name shown on the menu (e.g. "Entradas")"""
   name: String
@@ -471,7 +523,9 @@ input UpdateRestaurantInput {
 
   """Units of the main currency per secondary one"""
   exchangeRate: Float
-  isActive: Boolean = true
+
+  """Active when omitted on creation; left unchanged when omitted on update"""
+  isActive: Boolean
   logoUrl: String
 
   """Commercial name"""

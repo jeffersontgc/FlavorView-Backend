@@ -9,7 +9,8 @@ import {
   SLUG_SUFFIX_LENGTH,
   USER_MESSAGES,
 } from '../../utils/constants.js';
-import { Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
+import { PaginationInput } from '../../common/dto/pagination.input.js';
+import { Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from './restaurant.service.js';
@@ -66,6 +67,11 @@ const buildRepository = () => {
     update: vi.fn(async (_entity: unknown, { id }: { id: number }, data: Partial<Restaurant>) => {
       transaction.pendingUpdates.push(() => Object.assign(rows.find((row) => row.id === id) ?? {}, data));
     }),
+    softDelete: vi.fn(async (_entity: unknown, { id }: { id: number }) => {
+      transaction.pendingUpdates.push(() =>
+        Object.assign(rows.find((row) => row.id === id) ?? {}, { deletedAt: new Date() }),
+      );
+    }),
   };
   const queryRunner = {
     manager,
@@ -101,10 +107,6 @@ const buildRepository = () => {
       exists: vi.fn(async ({ where }: { where: SlugWhere }) =>
         visible().some((row) => row.slug === where.slug && row.id !== excludedId(where.id)),
       ),
-      softDelete: vi.fn(async ({ id }: { id: number }) => {
-        const row = rows.find((item) => item.id === id);
-        if (row) row.deletedAt = new Date();
-      }),
     },
   };
 };
@@ -115,6 +117,7 @@ describe('RestaurantService', () => {
   const usersService = {
     createOwner: vi.fn(async () => ({ uuid: uuidv4() })),
     setOwnerActive: vi.fn(),
+    softDeleteOwnerOfRestaurant: vi.fn(async () => undefined),
   };
 
   // Restaurant created through the service plus the owner the users mock answers with.
@@ -240,6 +243,83 @@ describe('RestaurantService', () => {
     });
   });
 
+  describe('findPage', () => {
+    // Records the builder calls and answers `[rows, total]` like getManyAndCount.
+    const givenQueryBuilder = (total: number) => {
+      const calls = {
+        where: [] as unknown[][],
+        andWhere: [] as unknown[][],
+        orderBy: [] as unknown[][],
+        addOrderBy: [] as unknown[][],
+        leftJoinAndSelect: [] as unknown[][],
+        skip: [] as unknown[][],
+        take: [] as unknown[][],
+      };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getManyAndCount = vi.fn(async () => [[], total]);
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('escapes LIKE wildcards in the search', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await service.findPage({ search: '50%' }, new PaginationInput());
+
+      expect(calls.andWhere).toContainEqual(["restaurant.name ILIKE :search ESCAPE '\\'", { search: '%50\\%%' }]);
+    });
+
+    it('filters inactive by isActive or status', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await service.findPage({ state: RestaurantState.INACTIVE }, new PaginationInput());
+
+      expect(calls.andWhere).toContainEqual([
+        'NOT (restaurant.isActive = true AND restaurant.status = :active)',
+        { active: RestaurantStatus.ACTIVE },
+      ]);
+    });
+
+    it('filters active by isActive and status', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await service.findPage({ state: RestaurantState.ACTIVE }, new PaginationInput());
+
+      expect(calls.andWhere).toContainEqual([
+        'restaurant.isActive = true AND restaurant.status = :active',
+        { active: RestaurantStatus.ACTIVE },
+      ]);
+    });
+
+    it('adds no condition without filter, joins the owner and orders newest first', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await service.findPage({}, new PaginationInput());
+
+      expect(calls.andWhere).toHaveLength(0);
+      expect(calls.leftJoinAndSelect).toEqual([['restaurant.owner', 'owner']]);
+      expect(calls.orderBy).toEqual([['restaurant.createdAt', 'DESC']]);
+      expect(calls.addOrderBy).toEqual([['restaurant.id', 'DESC']]);
+    });
+
+    it('returns pageInfo', async () => {
+      const calls = givenQueryBuilder(3);
+      const pagination = Object.assign(new PaginationInput(), { page: 1, take: 2 });
+
+      const result = await service.findPage({}, pagination);
+
+      expect(calls.skip).toEqual([[0]]);
+      expect(calls.take).toEqual([[2]]);
+      expect(result.pageInfo).toEqual({ total: 3, currentPage: 1, nextPage: 2, prevPage: null, lastPage: 2 });
+    });
+  });
+
   describe('findByUuid', () => {
     it('returns the restaurant', async () => {
       const { uuid } = await service.create(baseInput);
@@ -310,6 +390,26 @@ describe('RestaurantService', () => {
 
       await expect(service.remove(uuid as string)).resolves.toEqual({ status: 'ok', uuid });
       expect(store.rows[0].deletedAt).toBeInstanceOf(Date);
+    });
+
+    it('removes the restaurant and its owner in one transaction', async () => {
+      const { restaurant } = await givenRestaurantWithOwner();
+
+      await expect(service.remove(restaurant.uuid)).resolves.toEqual({ status: 'ok', uuid: restaurant.uuid });
+
+      expect(usersService.softDeleteOwnerOfRestaurant).toHaveBeenCalledWith(restaurant.id, store.manager);
+      expect(restaurant.deletedAt).toBeInstanceOf(Date);
+      expect(store.transaction).toMatchObject({ committed: true, rolledBack: false, released: true });
+    });
+
+    it('rolls back when the owner cannot be removed', async () => {
+      const { restaurant } = await givenRestaurantWithOwner();
+      usersService.softDeleteOwnerOfRestaurant.mockRejectedValueOnce(new Error('owner delete failed'));
+
+      await expect(service.remove(restaurant.uuid)).rejects.toThrow('owner delete failed');
+
+      expect(restaurant.deletedAt).toBeNull();
+      expect(store.transaction).toMatchObject({ committed: false, rolledBack: true, released: true });
     });
 
     it('throws NotFound when it does not exist', async () => {

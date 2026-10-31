@@ -7,16 +7,20 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
-import { type Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
+import { type Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { assertNoNullFields } from '../../utils/helpers.js';
+import { formatResponse, getSkip, sanitizeSearchTerm } from '../../utils/pagination.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
+import type { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
+import type { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 
 // Columns that are NOT NULL: an update may omit them, never send them as null.
@@ -27,6 +31,9 @@ const REQUIRED_FIELDS = [
   'exchangeRate',
   'isActive',
 ] as const satisfies readonly (keyof UpdateRestaurantInput)[];
+
+// A restaurant is "active" when switched on and its owner is active; any other one is "inactive".
+const ACTIVE_CONDITION = 'restaurant.isActive = true AND restaurant.status = :active';
 
 const assertCurrencySupported = (
   currency: Currency,
@@ -98,6 +105,40 @@ export class RestaurantService {
   }
 
   /**
+   * Root console listing, newest first, with each owner loaded in the same
+   * query. Deleted restaurants are excluded by the query builder.
+   */
+  async findPage(
+    { search, state }: RestaurantsFilterInput,
+    { page, take }: PaginationInput,
+  ): Promise<PaginatedRestaurants> {
+    const query = this.restaurantRepo
+      .createQueryBuilder('restaurant')
+      .leftJoinAndSelect('restaurant.owner', 'owner');
+
+    if (search) {
+      query.andWhere(`restaurant.name ILIKE :search ESCAPE '\\'`, {
+        search: `%${sanitizeSearchTerm(search)}%`,
+      });
+    }
+    if (state) {
+      query.andWhere(
+        state === RestaurantState.ACTIVE ? ACTIVE_CONDITION : `NOT (${ACTIVE_CONDITION})`,
+        { active: RestaurantStatus.ACTIVE },
+      );
+    }
+
+    const [items, total] = await query
+      .orderBy('restaurant.createdAt', 'DESC')
+      .addOrderBy('restaurant.id', 'DESC')
+      .skip(getSkip(take, page))
+      .take(take)
+      .getManyAndCount();
+
+    return { items, pageInfo: formatResponse(page, take, total) };
+  }
+
+  /**
    * The restaurant a public menu link points at, or null when it must not be
    * shown: unknown, deleted, switched off by root or with its owner deactivated.
    */
@@ -134,12 +175,16 @@ export class RestaurantService {
   }
 
   /**
-   * Soft delete: the menu stops answering, its owners can no longer sign in
-   * (AuthService checks the restaurant) and the slug becomes free again.
+   * Soft delete of the restaurant and, in the same transaction, its owner:
+   * the menu stops answering, the slug becomes free again, the owner's email
+   * becomes free too and its open sessions stop working.
    */
   async remove(uuid: string): Promise<SuccessReponse> {
-    const restaurant = await this.findByUuid(uuid);
-    await this.restaurantRepo.softDelete({ id: restaurant.id });
+    const { id } = await this.findByUuid(uuid);
+    await runInTransaction(this.dataSource, async (manager) => {
+      await manager.softDelete(Restaurant, { id });
+      await this.usersService.softDeleteOwnerOfRestaurant(id, manager);
+    });
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 

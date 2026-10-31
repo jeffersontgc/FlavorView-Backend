@@ -9,8 +9,10 @@ import { UUID_VERSION } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { Category } from '../categories.entity.js';
+import { CategoriesFilterInput } from '../dto/categories-filter.input.js';
 import { CreateCategoryInput } from '../dto/create-category.input.js';
 import { UpdateCategoryInput } from '../dto/update-category.input.js';
+import { PaginatedCategoryOverviews } from '../models/category-overview.model.js';
 import { PaginatedCategories } from '../models/paginated-categories.model.js';
 import { CategoriesService } from '../services/categories.service.js';
 
@@ -21,6 +23,18 @@ import { CategoriesService } from '../services/categories.service.js';
 @Resolver(() => Category)
 export class CategoriesResolver {
   constructor(private readonly categoriesService: CategoriesService) {}
+
+  // Console: every category of every restaurant with its dish count.
+  @Roles(Role.ROOT)
+  @Query(() => PaginatedCategoryOverviews)
+  categories(
+    @Args('filter', { type: () => CategoriesFilterInput, nullable: true })
+    filter: CategoriesFilterInput = new CategoriesFilterInput(),
+    @Args('pagination', { type: () => PaginationInput, nullable: true })
+    pagination: PaginationInput = new PaginationInput(),
+  ): Promise<PaginatedCategoryOverviews> {
+    return this.categoriesService.findOverviewPage(filter, pagination);
+  }
 
   // Every category of the owner's restaurant (inactive ones too), paginated.
   @Roles(Role.OWNER)

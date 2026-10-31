@@ -10,6 +10,7 @@ import bcrypt from 'bcrypt';
 import type { EntityManager } from 'typeorm';
 import { validate as isUuid, v4 as uuidv4 } from 'uuid';
 import { RolesService } from '../../roles/services/roles.service.js';
+import { PaginationInput } from '../../common/dto/pagination.input.js';
 import { USER_MESSAGES } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
 import { User } from '../users.entity.js';
@@ -36,6 +37,11 @@ const buildUsersRepository = (storedUsers: User[]) => ({
   update: vi.fn(async ({ id }: { id: number }, data: Partial<User>) => {
     Object.assign(storedUsers.find((user) => user.id === id) ?? {}, data);
   }),
+  softDelete: vi.fn(async ({ restaurantId }: { restaurantId: number }) => {
+    for (const user of storedUsers.filter((item) => item.restaurantId === restaurantId)) {
+      user.deletedAt = new Date();
+    }
+  }),
   create: vi.fn((data: Partial<User>) => Object.assign(new User(), data)),
   save: vi.fn(async (user: User) => {
     storedUsers.push(Object.assign(user, { id: storedUsers.length + 1 }));
@@ -47,6 +53,7 @@ describe('UsersService', () => {
   let usersService: UsersService;
   let storedUsers: User[];
   let defaultManager: EntityManager;
+  let usersRepository: Record<string, unknown>;
   const rolesService = {
     findByValue: vi.fn(async (value: Role) =>
       value === Role.OWNER ? { id: OWNER_ROLE_ID, value } : null,
@@ -57,11 +64,12 @@ describe('UsersService', () => {
     vi.clearAllMocks();
     storedUsers = [];
     const repository = buildUsersRepository(storedUsers);
+    usersRepository = {};
     defaultManager = { getRepository: () => repository } as unknown as EntityManager;
     const moduleRef = await Test.createTestingModule({
       providers: [
         UsersService,
-        { provide: getRepositoryToken(User), useValue: { manager: defaultManager } },
+        { provide: getRepositoryToken(User), useValue: Object.assign(usersRepository, { manager: defaultManager }) },
         { provide: RolesService, useValue: rolesService },
       ],
     }).compile();
@@ -111,6 +119,77 @@ describe('UsersService', () => {
     );
   });
 
+  describe('findOwnersPage', () => {
+    // Records the builder calls and answers `[rows, total]` like getManyAndCount.
+    const givenQueryBuilder = (total: number) => {
+      const calls = {
+        innerJoin: [] as unknown[][],
+        leftJoinAndSelect: [] as unknown[][],
+        where: [] as unknown[][],
+        andWhere: [] as unknown[][],
+        orderBy: [] as unknown[][],
+        addOrderBy: [] as unknown[][],
+        skip: [] as unknown[][],
+        take: [] as unknown[][],
+      };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getManyAndCount = vi.fn(async () => [[], total]);
+      Object.assign(usersRepository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('lists only owners, joins their restaurant and orders newest first', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await usersService.findOwnersPage({}, new PaginationInput());
+
+      expect(calls.innerJoin).toEqual([['user.role', 'role']]);
+      expect(calls.where).toEqual([['role.value = :ownerRole', { ownerRole: Role.OWNER }]]);
+      expect(calls.leftJoinAndSelect).toEqual([['user.restaurant', 'restaurant']]);
+      expect(calls.andWhere).toHaveLength(0);
+      expect(calls.orderBy).toEqual([['user.createdAt', 'DESC']]);
+      expect(calls.addOrderBy).toEqual([['user.id', 'DESC']]);
+    });
+
+    it('escapes LIKE wildcards in the search over full name and email', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await usersService.findOwnersPage({ search: '50%' }, new PaginationInput());
+
+      expect(calls.andWhere).toEqual([
+        [
+          "((user.firstName || ' ' || user.lastName) ILIKE :search ESCAPE '\\' OR user.email ILIKE :search ESCAPE '\\')",
+          { search: '%50\\%%' },
+        ],
+      ]);
+    });
+
+    it('filters by isActive false', async () => {
+      const calls = givenQueryBuilder(0);
+
+      await usersService.findOwnersPage({ isActive: false }, new PaginationInput());
+
+      expect(calls.andWhere).toEqual([['user.isActive = :isActive', { isActive: false }]]);
+    });
+
+    it('returns pageInfo', async () => {
+      const calls = givenQueryBuilder(3);
+      const pagination = Object.assign(new PaginationInput(), { page: 1, take: 2 });
+
+      const result = await usersService.findOwnersPage({}, pagination);
+
+      expect(calls.skip).toEqual([[0]]);
+      expect(calls.take).toEqual([[2]]);
+      expect(result.pageInfo).toEqual({ total: 3, currentPage: 1, nextPage: 2, prevPage: null, lastPage: 2 });
+    });
+  });
+
   describe('setOwnerActive', () => {
     const givenUser = (role: Role, isActive = true): User => {
       const user = Object.assign(new User(), {
@@ -150,6 +229,31 @@ describe('UsersService', () => {
       await expect(usersService.setOwnerActive(uuidv4(), false)).rejects.toThrow(
         new NotFoundException(USER_MESSAGES.NOT_FOUND),
       );
+    });
+  });
+
+  describe('softDeleteOwnerOfRestaurant', () => {
+    const buildTransactionManager = (transactionUsers: User[]) =>
+      ({ getRepository: () => buildUsersRepository(transactionUsers) }) as unknown as EntityManager;
+
+    it('soft-deletes the owner of a restaurant on the given manager', async () => {
+      const owner = Object.assign(new User(), { id: 1, restaurantId: RESTAURANT_ID, deletedAt: null });
+      const transactionUsers = [owner];
+
+      await usersService.softDeleteOwnerOfRestaurant(RESTAURANT_ID, buildTransactionManager(transactionUsers));
+
+      expect(owner.deletedAt).toBeInstanceOf(Date);
+    });
+
+    it('does nothing when the restaurant has no owner', async () => {
+      const other = Object.assign(new User(), { id: 1, restaurantId: RESTAURANT_ID + 1, deletedAt: null });
+      const transactionUsers = [other];
+
+      await expect(
+        usersService.softDeleteOwnerOfRestaurant(RESTAURANT_ID, buildTransactionManager(transactionUsers)),
+      ).resolves.toBeUndefined();
+
+      expect(other.deletedAt).toBeNull();
     });
   });
 });

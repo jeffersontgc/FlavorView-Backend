@@ -9,11 +9,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
 import { EntityManager, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RolesService } from '../../roles/services/roles.service.js';
 import { PASSWORD_HASH_ROUNDS, USER_MESSAGES } from '../../utils/constants.js';
+import { formatResponse, getSkip, sanitizeSearchTerm } from '../../utils/pagination.js';
 import { Role } from '../../utils/roles.js';
 import type { CreateOwnerInput } from '../dto/create-owner.input.js';
+import type { OwnersFilterInput } from '../dto/owners-filter.input.js';
+import type { PaginatedUsers } from '../models/paginated-users.model.js';
 import { User } from '../users.entity.js';
 
 @Injectable()
@@ -36,6 +40,41 @@ export class UsersService {
       .leftJoinAndSelect('user.restaurant', 'restaurant')
       .where('user.email = :email', { email })
       .getOne();
+  }
+
+  /**
+   * Root console listing of owner accounts, newest first, each with its
+   * restaurant loaded in the same query. Deleted users are excluded by the
+   * query builder.
+   */
+  async findOwnersPage(
+    { search, isActive }: OwnersFilterInput,
+    { page, take }: PaginationInput,
+  ): Promise<PaginatedUsers> {
+    const query = this.userRepository
+      .createQueryBuilder('user')
+      .innerJoin('user.role', 'role')
+      .where('role.value = :ownerRole', { ownerRole: Role.OWNER })
+      .leftJoinAndSelect('user.restaurant', 'restaurant');
+
+    if (search) {
+      query.andWhere(
+        `((user.firstName || ' ' || user.lastName) ILIKE :search ESCAPE '\\' OR user.email ILIKE :search ESCAPE '\\')`,
+        { search: `%${sanitizeSearchTerm(search)}%` },
+      );
+    }
+    if (isActive !== undefined) {
+      query.andWhere('user.isActive = :isActive', { isActive });
+    }
+
+    const [items, total] = await query
+      .orderBy('user.createdAt', 'DESC')
+      .addOrderBy('user.id', 'DESC')
+      .skip(getSkip(take, page))
+      .take(take)
+      .getManyAndCount();
+
+    return { items, pageInfo: formatResponse(page, take, total) };
   }
 
   findProfile(id: number): Promise<User | null> {
@@ -78,6 +117,14 @@ export class UsersService {
       passwordHash: await bcrypt.hash(args.password, PASSWORD_HASH_ROUNDS),
     });
     return userRepository.save(owner);
+  }
+
+  /**
+   * Soft-deletes the owner of a restaurant on the caller's transaction (its
+   * email becomes free). No-op when the restaurant has no owner.
+   */
+  async softDeleteOwnerOfRestaurant(restaurantId: number, manager: EntityManager): Promise<void> {
+    await manager.getRepository(User).softDelete({ restaurantId });
   }
 
   /**

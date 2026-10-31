@@ -57,6 +57,9 @@ export class CreateCategoryInput {
 
   @IsOptional()
   @IsBoolean()
-  @Field(() => Boolean, { nullable: true, defaultValue: true })
+  @Field(() => Boolean, {
+    nullable: true,
+    description: 'Active when omitted on creation; left unchanged when omitted on update',
+  })
   isActive?: boolean;
 }
