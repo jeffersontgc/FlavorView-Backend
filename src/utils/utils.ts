@@ -1,4 +1,4 @@
-import { COLUMN_LENGTH } from './constants.js';
+import { COLUMN_LENGTH, SLUG_SUFFIX_LENGTH } from './constants.js';
 
 // Lower-case words joined by single dashes (`la-cocina-de-ana`).
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -20,3 +20,20 @@ export const createSlug = (name: string): string =>
     .replace(EDGE_DASHES, '')
     .slice(0, COLUMN_LENGTH.SLUG)
     .replace(EDGE_DASHES, '');
+
+/**
+ * Slug from a name, unique in its scope (`isTaken` decides the scope: every
+ * restaurant, or the categories of one restaurant). When taken, a piece of the
+ * new record's uuid is appended; a name with nothing usable gets that piece.
+ */
+export const buildUniqueSlug = async (
+  name: string,
+  uuid: string,
+  isTaken: (slug: string) => Promise<boolean>,
+): Promise<string> => {
+  const suffix = uuid.slice(0, SLUG_SUFFIX_LENGTH);
+  const slug = createSlug(name) || suffix;
+  if (!(await isTaken(slug))) return slug;
+  const maxBaseLength = COLUMN_LENGTH.SLUG - SLUG_SUFFIX_LENGTH - 1;
+  return `${slug.slice(0, maxBaseLength).replace(EDGE_DASHES, '')}-${suffix}`;
+};

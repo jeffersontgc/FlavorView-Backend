@@ -1,0 +1,52 @@
+import { ParseUUIDPipe } from '@nestjs/common';
+import { Args, Mutation, Resolver } from '@nestjs/graphql';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { getOwnRestaurantId } from '../../auth/utils/owner-scope.js';
+import type { AuthUser } from '../../types/auth.js';
+import { UUID_VERSION } from '../../utils/constants.js';
+import { Role } from '../../utils/roles.js';
+import { SuccessReponse } from '../../utils/success.js';
+import { Category } from '../categories.entity.js';
+import { CreateCategoryInput } from '../dto/create-category.input.js';
+import { UpdateCategoryInput } from '../dto/update-category.input.js';
+import { CategoriesService } from '../services/categories.service.js';
+
+/**
+ * The owner manages the categories of their own restaurant: the restaurant
+ * always comes from the session, never from the request.
+ */
+@Resolver(() => Category)
+export class CategoriesResolver {
+  constructor(private readonly categoriesService: CategoriesService) {}
+
+  @Roles(Role.OWNER)
+  @Mutation(() => SuccessReponse)
+  createCategory(
+    @CurrentUser() user: AuthUser,
+    @Args('args') args: CreateCategoryInput,
+  ): Promise<SuccessReponse> {
+    return this.categoriesService.create(getOwnRestaurantId(user), args);
+  }
+
+  @Roles(Role.OWNER)
+  @Mutation(() => SuccessReponse)
+  updateCategory(
+    @CurrentUser() user: AuthUser,
+    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    uuid: string,
+    @Args('args') args: UpdateCategoryInput,
+  ): Promise<SuccessReponse> {
+    return this.categoriesService.update(getOwnRestaurantId(user), uuid, args);
+  }
+
+  @Roles(Role.OWNER)
+  @Mutation(() => SuccessReponse)
+  removeCategory(
+    @CurrentUser() user: AuthUser,
+    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    uuid: string,
+  ): Promise<SuccessReponse> {
+    return this.categoriesService.remove(getOwnRestaurantId(user), uuid);
+  }
+}

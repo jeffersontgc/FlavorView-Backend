@@ -8,15 +8,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { UsersService } from '../../users/services/users.service.js';
-import {
-  COLUMN_LENGTH,
-  RESTAURANT_MESSAGES,
-  SLUG_SUFFIX_LENGTH,
-} from '../../utils/constants.js';
+import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
 import { type Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
+import { assertNoNullFields } from '../../utils/helpers.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
-import { createSlug } from '../../utils/utils.js';
+import { buildUniqueSlug } from '../../utils/utils.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
@@ -60,7 +57,7 @@ export class RestaurantService {
     const uuid = uuidv4();
     const slug = restaurantData.slug
       ? await this.assertSlugAvailable(restaurantData.slug)
-      : await this.generateSlug(restaurantData.name, uuid);
+      : await buildUniqueSlug(restaurantData.name, uuid, (slug) => this.isSlugTaken(slug));
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -135,10 +132,7 @@ export class RestaurantService {
     uuid: string,
     args: UpdateRestaurantInput,
   ): Promise<SuccessReponse> {
-    const nullFields = REQUIRED_FIELDS.filter((field) => args[field] === null);
-    if (nullFields.length > 0) {
-      throw new BadRequestException(`${nullFields.join(', ')} cannot be null`);
-    }
+    assertNoNullFields(args, REQUIRED_FIELDS);
     const restaurant = await this.findByUuid(uuid);
 
     assertCurrencySupported(
@@ -151,9 +145,7 @@ export class RestaurantService {
         ? await this.assertSlugAvailable(args.slug, restaurant.id)
         : restaurant.slug;
 
-    await this.restaurantRepo.save(
-      this.restaurantRepo.merge(restaurant, { ...args, slug }),
-    );
+    await this.restaurantRepo.save(this.restaurantRepo.merge(restaurant, args, { slug }));
 
     return { status: RESPONSE_STATUS.OK, uuid };
   }
@@ -177,15 +169,6 @@ export class RestaurantService {
       throw new ConflictException(RESTAURANT_MESSAGES.SLUG_TAKEN);
     }
     return slug;
-  }
-
-  // From the name; when taken, a piece of the new uuid makes it unique.
-  private async generateSlug(name: string, uuid: string): Promise<string> {
-    const suffix = uuid.slice(0, SLUG_SUFFIX_LENGTH);
-    const slug = createSlug(name) || suffix;
-    if (!(await this.isSlugTaken(slug))) return slug;
-    const maxBaseLength = COLUMN_LENGTH.SLUG - SLUG_SUFFIX_LENGTH - 1;
-    return `${slug.slice(0, maxBaseLength).replace(/-+$/, '')}-${suffix}`;
   }
 
   private isSlugTaken(slug: string, exceptId?: number): Promise<boolean> {

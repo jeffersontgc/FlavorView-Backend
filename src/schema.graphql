@@ -22,6 +22,20 @@ type Category {
   uuid: String!
 }
 
+input CreateCategoryInput {
+  description: String
+  isActive: Boolean = true
+
+  """Name shown on the menu (e.g. "Entradas")"""
+  name: String!
+
+  """Unique within the restaurant; generated from the name when omitted"""
+  slug: String
+
+  """Position on the menu; after the last category when omitted"""
+  sortOrder: Int
+}
+
 input CreateOwnerInput {
   email: String!
   firstName: String!
@@ -112,12 +126,15 @@ type DishOptionItem {
 
 type Mutation {
   activateOwner(uuid: String!): SuccessReponse!
+  createCategory(args: CreateCategoryInput!): SuccessReponse!
   createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
   deactivateOwner(uuid: String!): SuccessReponse!
   refreshSession: AuthSessionResponse!
+  removeCategory(uuid: String!): SuccessReponse!
   removeRestaurant(uuid: String!): SuccessReponse!
   signIn(args: SignInInput!): AuthSessionResponse!
   signOut: SuccessReponse!
+  updateCategory(args: UpdateCategoryInput!, uuid: String!): SuccessReponse!
   updateMyRestaurant(args: UpdateMyRestaurantInput!): SuccessReponse!
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
@@ -180,6 +197,20 @@ type SuccessReponse {
   status: String!
   tenantUuid: String
   uuid: String
+}
+
+input UpdateCategoryInput {
+  description: String
+  isActive: Boolean = true
+
+  """Name shown on the menu (e.g. "Entradas")"""
+  name: String
+
+  """Unique within the restaurant; generated from the name when omitted"""
+  slug: String
+
+  """Position on the menu; after the last category when omitted"""
+  sortOrder: Int
 }
 
 input UpdateMyRestaurantInput {

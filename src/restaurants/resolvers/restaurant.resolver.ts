@@ -1,9 +1,10 @@
-import { NotFoundException, ParseUUIDPipe } from '@nestjs/common';
+import { ParseUUIDPipe } from '@nestjs/common';
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
-import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
+import { getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
+import { UUID_VERSION } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
@@ -12,7 +13,6 @@ import { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from '../services/restaurant.service.js';
 
-const UUID_VERSION = '4';
 
 /**
  * Root manages every restaurant by uuid (global console). An owner only
@@ -35,7 +35,7 @@ export class RestaurantResolver {
   @Roles(Role.OWNER)
   @Query(() => Restaurant)
   myRestaurant(@CurrentUser() user: AuthUser): Promise<Restaurant> {
-    return this.restaurantService.findByUuid(this.getOwnRestaurantUuid(user));
+    return this.restaurantService.findByUuid(getOwnRestaurantUuid(user));
   }
 
   // The owner account (`args.owner`, required) is created in the same transaction.
@@ -82,7 +82,7 @@ export class RestaurantResolver {
     @CurrentUser() user: AuthUser,
     @Args('args') args: UpdateMyRestaurantInput,
   ): Promise<SuccessReponse> {
-    return this.restaurantService.update(this.getOwnRestaurantUuid(user), args);
+    return this.restaurantService.update(getOwnRestaurantUuid(user), args);
   }
 
   @Roles(Role.ROOT)
@@ -94,9 +94,4 @@ export class RestaurantResolver {
     return this.restaurantService.remove(uuid);
   }
 
-  // An owner session always has one (AuthService refuses owners without it).
-  private getOwnRestaurantUuid(user: AuthUser): string {
-    if (!user.restaurantUuid) throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
-    return user.restaurantUuid;
-  }
 }

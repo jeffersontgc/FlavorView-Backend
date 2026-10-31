@@ -93,7 +93,7 @@ const buildRepository = () => {
     dataSource: { createQueryRunner: () => queryRunner },
     repository: {
       create: vi.fn((data: Partial<Restaurant>) => Object.assign(new Restaurant(), data)),
-      merge: vi.fn((target: Restaurant, data: Partial<Restaurant>) => Object.assign(target, data)),
+      merge: vi.fn((target: Restaurant, ...sources: Partial<Restaurant>[]) => Object.assign(target, ...sources)),
       save: vi.fn(async (restaurant: Restaurant) => (restaurant.id ? restaurant : insert(restaurant, rows))),
       findOne: vi.fn(async ({ where }: { where: SlugWhere }) =>
         visible().find((row) => row.uuid === where.uuid) ?? null,

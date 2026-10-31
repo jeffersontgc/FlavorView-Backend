@@ -77,6 +77,17 @@ export const RESTAURANT_MESSAGES = {
 // Characters of the uuid appended to a generated slug that is already taken.
 export const SLUG_SUFFIX_LENGTH = 6;
 
+// Version of the uuids the API generates (uuidv4) and accepts as arguments.
+export const UUID_VERSION = '4';
+
+// Largest value of a Postgres `integer` column (sort_order).
+export const INTEGER_COLUMN_MAX = 2_147_483_647;
+
+export const CATEGORY_MESSAGES = {
+  NOT_FOUND: 'Category not found',
+  SLUG_TAKEN: 'Slug already in use by another category of this restaurant',
+} as const;
+
 /**
  * JWT sessions.
  * - Access token: short lived, signed with ACCESS_TOKEN_SECRET; carries the
