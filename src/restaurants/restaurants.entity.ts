@@ -56,6 +56,16 @@ export class Restaurant {
   @Field(() => String, { nullable: true })
   coverImageUrl: string | null;
 
+  // Accent color of the restaurant's brand: '#RRGGBB'.
+  @Column({
+    name: 'brand_color',
+    type: 'varchar',
+    length: COLUMN_LENGTH.HEX_COLOR,
+    nullable: true,
+  })
+  @Field(() => String, { nullable: true })
+  brandColor: string | null;
+
   @Column({ type: 'text', nullable: true })
   @Field(() => String, { nullable: true })
   address: string | null;

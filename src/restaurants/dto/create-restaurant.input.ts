@@ -25,7 +25,7 @@ import {
   EXCHANGE_RATE_MAX,
 } from '../../utils/constants.js';
 import { Currency } from '../../utils/enums/restaurants.js';
-import { SLUG_PATTERN } from '../../utils/utils.js';
+import { HEX_COLOR_PATTERN, SLUG_PATTERN } from '../../utils/utils.js';
 
 const trimText = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -59,6 +59,11 @@ export class CreateRestaurantInput {
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true })
   coverImageUrl?: string;
+
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'brandColor must be a hex color like #1A2B3C' })
+  @Field(() => String, { nullable: true, description: 'Brand accent color, #RRGGBB' })
+  brandColor?: string;
 
   @IsOptional()
   @Transform(trimText)

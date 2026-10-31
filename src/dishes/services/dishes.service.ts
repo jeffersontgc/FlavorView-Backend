@@ -19,6 +19,13 @@ import { Dish } from '../entity/dishes.entity.js';
 import type { PaginatedDishes } from '../models/paginated-dishes.model.js';
 import { DishOptionsService } from './dish_options.service.js';
 
+export interface DishMenuCounts {
+  total: number;
+  available: number;
+  withModel: number;
+  withoutImage: number;
+}
+
 const REQUIRED_FIELDS = [
   'categoryUuid',
   'name',
@@ -173,6 +180,46 @@ export class DishesService {
       .getRawOne<{ total: string; available: string }>();
 
     return { total: Number(counts?.total ?? 0), available: Number(counts?.available ?? 0) };
+  }
+
+  /**
+   * Figures of the restaurant's live dishes (of live categories), in one
+   * COUNT query. A dish "has a model" with a .glb or .usdz url, and "has no
+   * image" with a null or blank image url.
+   */
+  async getMenuCounts(restaurantId: number): Promise<DishMenuCounts> {
+    const counts = await this.dishRepo
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .select('COUNT(*)', 'total')
+      .addSelect('COUNT(*) FILTER (WHERE dish.isAvailable = true)', 'available')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE dish.modelGlbUrl IS NOT NULL OR dish.modelUsdzUrl IS NOT NULL)',
+        'withModel',
+      )
+      .addSelect(
+        "COUNT(*) FILTER (WHERE dish.imageUrl IS NULL OR TRIM(dish.imageUrl) = '')",
+        'withoutImage',
+      )
+      .where('category.restaurantId = :restaurantId', { restaurantId })
+      .getRawOne<Record<'total' | 'available' | 'withModel' | 'withoutImage', string>>();
+
+    return {
+      total: Number(counts?.total ?? 0),
+      available: Number(counts?.available ?? 0),
+      withModel: Number(counts?.withModel ?? 0),
+      withoutImage: Number(counts?.withoutImage ?? 0),
+    };
+  }
+
+  // The dishes of the restaurant edited last (live ones, of live categories).
+  findRecent(restaurantId: number, limit: number): Promise<Dish[]> {
+    return this.dishRepo.find({
+      where: { category: { restaurantId } },
+      relations: { category: true },
+      order: { updatedAt: 'DESC', id: 'DESC' },
+      take: limit,
+    });
   }
 
   // Live dishes of live categories of live restaurants (the joins add the deleted_at filters).

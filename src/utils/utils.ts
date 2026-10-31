@@ -3,6 +3,9 @@ import { COLUMN_LENGTH, SLUG_SUFFIX_LENGTH } from './constants.js';
 // Lower-case words joined by single dashes (`la-cocina-de-ana`).
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+// '#' followed by six hex digits (`#1A2B3C`).
+export const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
 const DIACRITICS = /[̀-ͯ]/g;
 const NON_SLUG_CHARACTERS = /[^a-z0-9]+/g;
 const EDGE_DASHES = /^-+|-+$/g;

@@ -119,6 +119,9 @@ input CreateOwnerInput {
 
 input CreateRestaurantInput {
   address: String
+
+  """Brand accent color, #RRGGBB"""
+  brandColor: String
   city: String
   country: String
   coverImageUrl: String
@@ -208,6 +211,19 @@ type DishOptionItem {
 input DishesFilterInput {
   """Only the dishes of this category"""
   categoryUuid: String
+}
+
+type MenuStats {
+  availableDishesCount: Int!
+  categoriesCount: Int!
+  dishesCount: Int!
+  dishesWithModelCount: Int!
+  dishesWithoutImageCount: Int!
+  hiddenCategoriesCount: Int!
+
+  """Dishes edited last, newest first"""
+  recentDishes: [Dish!]!
+  unavailableDishesCount: Int!
 }
 
 type Mutation {
@@ -354,6 +370,7 @@ type Query {
   myCategories(pagination: PaginationInput): PaginatedCategories!
   myDish(uuid: String!): Dish!
   myDishes(filter: DishesFilterInput, pagination: PaginationInput): PaginatedDishes!
+  myMenuStats: MenuStats!
   myRestaurant: Restaurant!
   owners(filter: OwnersFilterInput, pagination: PaginationInput): PaginatedUsers!
   ping: String!
@@ -365,6 +382,7 @@ type Query {
 
 type Restaurant {
   address: String
+  brandColor: String
   categories: [Category!]
   city: String
   country: String
@@ -506,6 +524,9 @@ input UpdateDishOptionItemInput {
 
 input UpdateMyRestaurantInput {
   address: String
+
+  """Brand accent color, #RRGGBB"""
+  brandColor: String
   city: String
   country: String
   coverImageUrl: String
@@ -530,6 +551,9 @@ input UpdateMyRestaurantInput {
 
 input UpdateRestaurantInput {
   address: String
+
+  """Brand accent color, #RRGGBB"""
+  brandColor: String
   city: String
   country: String
   coverImageUrl: String

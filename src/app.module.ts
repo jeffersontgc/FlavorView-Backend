@@ -21,6 +21,7 @@ import { ConsoleModule } from './console/console.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DishesModule } from './dishes/dishes.module.js';
 import { MenuModule } from './menu/menu.module.js';
+import { MenuStatsModule } from './menu-stats/menu-stats.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -65,6 +66,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AnalyticsEventsModule,
     MenuModule,
     ConsoleModule,
+    MenuStatsModule,
   ],
   controllers: [AppController],
   providers: [

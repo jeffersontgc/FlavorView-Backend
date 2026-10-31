@@ -49,6 +49,8 @@ export const COLUMN_LENGTH = {
   URL: 2048,
   LOCATION: 100,
   PHONE: 30,
+  // '#' + six hex digits.
+  HEX_COLOR: 7,
   CURRENCY_CODE: 3,
   ROLE_VALUE: 50,
   EVENT_TYPE: 50,
@@ -92,6 +94,9 @@ export const PAGINATION = {
 
 // Restaurants shown as "latest" in the root dashboard.
 export const LATEST_RESTAURANTS_LIMIT = 5;
+
+// Dishes shown as "recently edited" in the owner panel.
+export const RECENT_DISHES_LIMIT = 5;
 
 // Same answer for an unknown, disabled or deleted restaurant: nothing to reveal.
 export const MENU_MESSAGES = {
