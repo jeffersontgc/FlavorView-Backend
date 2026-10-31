@@ -2,11 +2,12 @@ import { type ExecutionContext, Injectable } from '@nestjs/common';
 import { type GqlContextType, GqlExecutionContext } from '@nestjs/graphql';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { GraphQLContext } from '../graphql/graphql-module-options.js';
+import { getClientIp } from '../http/client-info.js';
 
 /**
- * Global rate limit per client IP (THROTTLE_LIMITS.GLOBAL), registered as the
- * first APP_GUARD so floods are refused before any authentication work. It
- * reads the request from the GraphQL context as well as from plain HTTP.
+ * Base of the app's rate limiters: reads the request from the GraphQL
+ * context as well as from plain HTTP, and counts per client IP (the one our
+ * own servers forward, see client-info.ts) unless a subclass says otherwise.
  */
 @Injectable()
 export class GqlThrottlerGuard extends ThrottlerGuard {
@@ -19,5 +20,9 @@ export class GqlThrottlerGuard extends ThrottlerGuard {
       return { req, res };
     }
     return super.getRequestResponse(context);
+  }
+
+  protected getTracker(req: Record<string, any>): Promise<string> {
+    return Promise.resolve(getClientIp(req));
   }
 }
