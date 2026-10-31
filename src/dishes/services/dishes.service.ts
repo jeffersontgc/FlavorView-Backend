@@ -94,7 +94,11 @@ export class DishesService {
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 
-  // The owner's panel: dishes of the restaurant (or of one of its categories).
+  /**
+   * The owner's panel: dishes of the restaurant (or of one of its categories),
+   * with their options (not their items) so a dish card can count them
+   * without a query per dish.
+   */
   async findPage(
     restaurantId: number,
     filter: DishesFilterInput,
@@ -102,7 +106,7 @@ export class DishesService {
   ): Promise<PaginatedDishes> {
     const [items, total] = await this.dishRepo.findAndCount({
       where: { category: { restaurantId, ...(filter.categoryUuid && { uuid: filter.categoryUuid }) } },
-      relations: { category: true },
+      relations: { category: true, options: true },
       order: DISH_ORDER,
       skip: getSkip(take, page),
       take,
