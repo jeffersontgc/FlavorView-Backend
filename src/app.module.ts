@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigType } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
+import { ScheduleModule } from '@nestjs/schedule';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AnalyticsEventsModule } from './analytics_events/analytics_events.module.js';
@@ -17,6 +18,10 @@ import { appConfig } from './config/app.config.js';
 import { databaseConfig } from './config/database.config.js';
 import { envValidationSchema } from './config/env.validation.js';
 import { jwtConfig } from './config/jwt.config.js';
+import { modelProcessingConfig } from './model-processing/model-processing.config.js';
+import { photogrammetryConfig } from './photogrammetry/photogrammetry.config.js';
+import { storageConfig } from './storage/storage.config.js';
+import { DishScansModule } from './dish-scans/dish-scans.module.js';
 import { ConsoleModule } from './console/console.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DishesModule } from './dishes/dishes.module.js';
@@ -41,12 +46,21 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, jwtConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        jwtConfig,
+        storageConfig,
+        photogrammetryConfig,
+        modelProcessingConfig,
+      ],
       validationSchema: envValidationSchema,
     }),
     // In-memory counters: enough for one instance; several replicas need a
     // shared storage (Redis) so the limits are not multiplied per replica.
     ThrottlerModule.forRoot({ throttlers: [THROTTLE_LIMITS.GLOBAL] }),
+    // @Interval handlers (the dish scan worker).
+    ScheduleModule.forRoot(),
     DatabaseModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
@@ -63,6 +77,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     CategoriesModule,
     DishesModule,
+    DishScansModule,
     AnalyticsEventsModule,
     MenuModule,
     ConsoleModule,

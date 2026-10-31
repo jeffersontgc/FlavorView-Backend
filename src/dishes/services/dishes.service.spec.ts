@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { FileStorage } from '../../storage/file-storage.js';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type FindOperator } from 'typeorm';
@@ -112,6 +113,7 @@ describe('DishesService', () => {
         { provide: DataSource, useValue: store.dataSource },
         { provide: CategoriesService, useValue: categoriesService },
         { provide: DishOptionsService, useValue: optionsService },
+        { provide: FileStorage, useValue: { isPublicUrl: (url: string) => url.startsWith('http://localhost:3000/files/') } },
       ],
     }).compile();
     service = moduleRef.get(DishesService);

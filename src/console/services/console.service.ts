@@ -20,9 +20,10 @@ export class ConsoleService {
 
   async getRestaurantSummary(uuid: string): Promise<RestaurantSummary> {
     const restaurant = await this.restaurantService.findByUuid(uuid);
-    const [categories, dishes] = await Promise.all([
+    const [categories, dishes, arQuota] = await Promise.all([
       this.categoriesService.countByRestaurant(restaurant.id),
       this.dishesService.countByRestaurant(restaurant.id),
+      this.restaurantService.getArQuota(restaurant.id),
     ]);
 
     return {
@@ -30,6 +31,7 @@ export class ConsoleService {
       activeCategoriesCount: categories.active,
       dishesCount: dishes.total,
       availableDishesCount: dishes.available,
+      arDishesUsedCount: arQuota.used,
     };
   }
 

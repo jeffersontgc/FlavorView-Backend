@@ -32,6 +32,8 @@ const restaurant = Object.assign(new Restaurant(), {
   exchangeRate: 36.6243,
   isActive: true,
   status: RestaurantStatus.ACTIVE,
+  arDishesActive: true,
+  arDishesLimit: 20,
   owner: Object.assign(new User(), { email: 'ana@example.com', passwordHash: 'secret-hash' }),
 });
 

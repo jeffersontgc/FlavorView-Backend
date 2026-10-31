@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { AppConfig } from '../../config/app.config.js';
+import { serveLocalFiles } from '../../storage/serve-local-files.js';
 
 /**
  * HTTP edge of the app, shared by main.ts and the e2e tests so they run the
@@ -30,5 +31,6 @@ export const configureApp = (app: NestExpressApplication, config: AppConfig): vo
       transform: true,
     }),
   );
+  serveLocalFiles(app);
   app.enableShutdownHooks();
 };

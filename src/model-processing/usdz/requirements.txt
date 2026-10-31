@@ -1,0 +1,7 @@
+# Python runtime of the USDZ converter (package_usdz.py). Python >= 3.10.
+# Install: `py -m pip install -r src/model-processing/usdz/requirements.txt`
+# (Windows) or `python3 -m pip install -r ...` (Linux/macOS).
+# 26.5 is the newest release that still ships UsdUtils.ComplianceChecker
+# (the `usdchecker --arkit` rules); 26.11 removed it and package_usdz.py then
+# falls back to the generic UsdValidation rules.
+usd-core==26.5

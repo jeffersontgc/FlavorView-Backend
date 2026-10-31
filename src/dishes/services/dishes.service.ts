@@ -1,6 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { DishScan } from '../../dish-scans/dish-scans.entity.js';
+import { DishScanStatus } from '../../utils/enums/dish-scans.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { Category } from '../../categories/categories.entity.js';
 import { CategoriesService } from '../../categories/services/categories.service.js';
@@ -12,6 +14,7 @@ import { formatResponse, getSkip } from '../../utils/pagination.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
+import { FileStorage } from '../../storage/file-storage.js';
 import type { CreateDishInput } from '../dto/create-dish.input.js';
 import type { DishesFilterInput } from '../dto/dishes-filter.input.js';
 import type { UpdateDishInput } from '../dto/update-dish.input.js';
@@ -47,6 +50,8 @@ const DETAIL_ORDER = {
  * restaurant it works on (the owner's, from the session): a dish of another
  * restaurant is "not found".
  */
+const HTTPS_PREFIX = 'https://';
+
 @Injectable()
 export class DishesService {
   constructor(
@@ -55,13 +60,23 @@ export class DishesService {
     private readonly dataSource: DataSource,
     private readonly categoriesService: CategoriesService,
     private readonly optionsService: DishOptionsService,
+    private readonly storage: FileStorage,
   ) {}
+
+  // A model URL is https, or one of our own stored files (http on localhost in development)
+  private assertModelUrlsAllowed(urls: readonly (string | null | undefined)[]): void {
+    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+    if (urls.some((url) => url && !isAllowed(url))) {
+      throw new BadRequestException(DISH_MESSAGES.MODEL_URL_NOT_ALLOWED);
+    }
+  }
 
   /**
    * Creates the dish in a category of the restaurant together with its
    * options and items, in one transaction: an invalid option leaves no dish.
    */
   async create(restaurantId: number, args: CreateDishInput): Promise<SuccessReponse> {
+    this.assertModelUrlsAllowed([args.modelGlbUrl, args.modelUsdzUrl]);
     const category = await this.categoriesService.findByUuid(restaurantId, args.categoryUuid);
     const uuid = uuidv4();
     const slug = args.slug
@@ -142,14 +157,42 @@ export class DishesService {
   async update(restaurantId: number, uuid: string, args: UpdateDishInput): Promise<SuccessReponse> {
     assertNoNullFields(args, REQUIRED_FIELDS);
     const dish = await this.findByUuid(restaurantId, uuid);
+    // Only a changed URL is checked: re-saving a dish keeps the model it already has
+    this.assertModelUrlsAllowed([
+      args.modelGlbUrl !== dish.modelGlbUrl ? args.modelGlbUrl : undefined,
+      args.modelUsdzUrl !== dish.modelUsdzUrl ? args.modelUsdzUrl : undefined,
+    ]);
     const category = await this.resolveTargetCategory(restaurantId, dish, args.categoryUuid);
     const slug = args.slug ?? dish.slug;
     if (slug !== dish.slug || category.id !== dish.categoryId) {
       await this.assertSlugAvailable(category.id, slug, dish.id);
     }
 
-    await this.dishRepo.save(this.dishRepo.merge(dish, args, { slug, categoryId: category.id, category }));
+    const hadModel = dish.modelGlbUrl !== null || dish.modelUsdzUrl !== null;
+    const merged = this.dishRepo.merge(dish, args, { slug, categoryId: category.id, category });
+    const hasModel = merged.modelGlbUrl !== null || merged.modelUsdzUrl !== null;
+
+    await runInTransaction(this.dataSource, async (manager) => {
+      await manager.save(merged);
+      if (hadModel && !hasModel) await this.releaseSlotOfRemovedModel(manager, merged);
+    });
     return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  /**
+   * The dish lost its model: a scan applied to it goes back to `ready` and its
+   * 3D slot is freed. A scan still in flight keeps the slot: the dish is about
+   * to get a model again.
+   */
+  private async releaseSlotOfRemovedModel(manager: EntityManager, dish: Dish): Promise<void> {
+    await manager.update(DishScan, { dishId: dish.id, status: DishScanStatus.APPLIED }, { status: DishScanStatus.READY });
+    const hasScanInFlight = await manager.exists(DishScan, {
+      where: {
+        dishId: dish.id,
+        status: In([DishScanStatus.QUEUED, DishScanStatus.PROCESSING, DishScanStatus.OPTIMIZING]),
+      },
+    });
+    if (!hasScanInFlight) await manager.update(Dish, { id: dish.id }, { arSlotConsumedAt: null });
   }
 
   // Soft delete: the dish leaves the menu and its slug becomes free again.

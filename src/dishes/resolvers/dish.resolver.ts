@@ -1,5 +1,5 @@
 import { ParseUUIDPipe } from '@nestjs/common';
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { getOwnRestaurantId } from '../../auth/utils/owner-scope.js';
@@ -22,6 +22,12 @@ import { DishesService } from '../services/dishes.service.js';
 @Resolver(() => Dish)
 export class DishesResolver {
   constructor(private readonly dishesService: DishesService) {}
+
+  // Whether the dish already counts against the restaurant's 3D dishes limit.
+  @ResolveField(() => Boolean)
+  arSlotConsumed(@Parent() dish: Dish): boolean {
+    return Boolean(dish.arSlotConsumedAt);
+  }
 
   // Dishes of the restaurant (optionally of one category), with their category.
   @Roles(Role.OWNER)

@@ -33,6 +33,9 @@ const trimText = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
 const HTTPS_URL = { protocols: ['https'], require_protocol: true };
+// Models may also come from our own storage, which is plain http on localhost in development:
+// the service then checks that a non-https model URL is under the storage base.
+const MODEL_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
 
 /**
  * A dish of the owner's restaurant. The category is chosen by uuid and must
@@ -80,14 +83,14 @@ export class CreateDishInput {
   imageUrl?: string;
 
   @IsOptional()
-  @IsUrl(HTTPS_URL)
+  @IsUrl(MODEL_URL)
   @Matches(MODEL_URL_PATTERNS.GLB, { message: 'modelGlbUrl must point to a .glb file' })
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true, description: '.glb model (Android and web viewer)' })
   modelGlbUrl?: string;
 
   @IsOptional()
-  @IsUrl(HTTPS_URL)
+  @IsUrl(MODEL_URL)
   @Matches(MODEL_URL_PATTERNS.USDZ, { message: 'modelUsdzUrl must point to a .usdz file' })
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true, description: '.usdz model (iOS AR Quick Look)' })

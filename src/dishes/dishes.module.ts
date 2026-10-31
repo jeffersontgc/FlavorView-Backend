@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { StorageModule } from '../storage/storage.module.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { DishOptionItem } from './entity/dish_option_items.entity.js';
@@ -12,7 +13,7 @@ import { DishOptionsService } from './services/dish_options.service.js';
 import { DishesService } from './services/dishes.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Dish, DishOption, DishOptionItem]), CategoriesModule],
+  imports: [TypeOrmModule.forFeature([Dish, DishOption, DishOptionItem]), CategoriesModule, StorageModule],
   providers: [
     DishesService,
     DishOptionsService,

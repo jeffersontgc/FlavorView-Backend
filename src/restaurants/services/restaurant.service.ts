@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import type { PaginationInput } from '../../common/dto/pagination.input.js';
+import { Dish } from '../../dishes/entity/dishes.entity.js';
 import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
@@ -21,6 +22,7 @@ import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import type { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import type { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
+import type { ArQuota } from '../models/ar-quota.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 
 // Columns that are NOT NULL: an update may omit them, never send them as null.
@@ -30,6 +32,8 @@ const REQUIRED_FIELDS = [
   'supportedCurrencies',
   'exchangeRate',
   'isActive',
+  'arDishesActive',
+  'arDishesLimit',
 ] as const satisfies readonly (keyof UpdateRestaurantInput)[];
 
 // A restaurant is "active" when switched on and its owner is active; any other one is "inactive".
@@ -49,6 +53,8 @@ export class RestaurantService {
   constructor(
     @InjectRepository(Restaurant)
     private readonly restaurantRepo: Repository<Restaurant>,
+    @InjectRepository(Dish)
+    private readonly dishRepo: Repository<Dish>,
     private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
   ) {}
@@ -168,6 +174,29 @@ export class RestaurantService {
     return this.restaurantRepo.findOne({
       where: { slug, isActive: true, status: RestaurantStatus.ACTIVE },
     });
+  }
+
+  /**
+   * 3D dishes of a restaurant: used = live dishes that consumed a slot (one
+   * COUNT query; soft-deleted dishes are excluded by the query builder).
+   */
+  async getArQuota(restaurantId: number): Promise<ArQuota> {
+    const restaurant = await this.restaurantRepo.findOne({ where: { id: restaurantId } });
+    if (!restaurant) throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
+
+    const used = await this.dishRepo
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .where('category.restaurantId = :restaurantId', { restaurantId })
+      .andWhere('dish.arSlotConsumedAt IS NOT NULL')
+      .getCount();
+
+    return {
+      active: restaurant.arDishesActive,
+      limit: restaurant.arDishesLimit,
+      used,
+      remaining: Math.max(restaurant.arDishesLimit - used, 0),
+    };
   }
 
   /**

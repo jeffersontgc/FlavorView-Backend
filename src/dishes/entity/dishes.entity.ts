@@ -87,6 +87,10 @@ export class Dish {
   @Field(() => String, { nullable: true })
   modelUsdzUrl: string | null;
 
+  // Set when the first scan is sent to KIRI; counts against the restaurant's AR limit.
+  @Column({ name: 'ar_slot_consumed_at', type: 'timestamptz', nullable: true })
+  arSlotConsumedAt: Date | null;
+
   // Quick "sold out" switch, independent of the soft delete.
   @Column({ name: 'is_available', type: 'boolean', default: true })
   @Field(() => Boolean)

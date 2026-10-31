@@ -15,6 +15,7 @@ describe('ConsoleService', () => {
   const latestRestaurants = [Object.assign(new Restaurant(), { id: 1, uuid: uuidv4(), name: 'Café Ñandú' })];
   const restaurantService = {
     findByUuid: vi.fn(),
+    getArQuota: vi.fn(async () => ({ active: true, limit: 20, used: 2, remaining: 18 })),
     countByState: vi.fn(async () => ({ active: 3, inactive: 1 })),
     findLatest: vi.fn(async () => latestRestaurants),
   };
@@ -60,6 +61,7 @@ describe('ConsoleService', () => {
         activeCategoriesCount: 3,
         dishesCount: 9,
         availableDishesCount: 7,
+        arDishesUsedCount: 2,
       });
       expect(categoriesService.countByRestaurant).toHaveBeenCalledWith(RESTAURANT_ID);
       expect(dishesService.countByRestaurant).toHaveBeenCalledWith(RESTAURANT_ID);

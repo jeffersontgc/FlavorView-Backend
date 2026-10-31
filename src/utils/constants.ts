@@ -83,6 +83,9 @@ export const SLUG_SUFFIX_LENGTH = 6;
 // Version of the uuids the API generates (uuidv4) and accepts as arguments.
 export const UUID_VERSION = '4';
 
+// Most 3D (AR) dishes root can grant a restaurant.
+export const AR_DISHES_LIMIT_MAX = 500;
+
 // Largest value of a Postgres `integer` column (sort_order).
 export const INTEGER_COLUMN_MAX = 2_147_483_647;
 
@@ -123,6 +126,7 @@ export const MODEL_URL_PATTERNS = {
 export const DISH_MESSAGES = {
   NOT_FOUND: 'Dish not found',
   SLUG_TAKEN: 'Slug already in use by another dish of this category',
+  MODEL_URL_NOT_ALLOWED: 'Model URLs must use https or point to the FlavorView file storage',
 } as const;
 
 export const DISH_OPTION_MESSAGES = {
@@ -214,4 +218,174 @@ export const AUTH_MESSAGES = {
   INVALID_SESSION: 'Invalid session',
   UNDECLARED_HANDLER: 'Access to this operation is not declared',
   ROLE_NOT_ALLOWED: 'Your role cannot perform this operation',
+} as const;
+
+export const SCAN_PHOTO = {
+  MAX_INDEX: 149,
+  MAX_BYTES: 4 * 1024 * 1024,
+  // Capture photos per scan; one file per index.
+  FIELD_NAME: 'photo',
+  CONTENT_TYPE: 'image/jpeg',
+} as const;
+
+export const SCAN_PHOTO_THROTTLER = 'scan-photos';
+
+// Per user, not per IP: owners on the same restaurant Wi-Fi do not share it.
+export const SCAN_PHOTO_THROTTLE = { limit: 200, ttl: 60_000 } as const;
+
+export const DISH_SCAN_MESSAGES = {
+  NOT_FOUND: 'Dish scan not found',
+  NOT_ACCEPTING_PHOTOS: 'The scan is not accepting photos',
+  NOT_A_JPEG: 'The photo must be a JPEG image',
+  PHOTO_REQUIRED: 'A photo file is required',
+  AR_INACTIVE: '3D dishes are not active for this restaurant',
+  AR_LIMIT_REACHED: 'The restaurant reached its limit of 3D dishes',
+  DISH_SCAN_LIMIT: 'This dish already has the maximum number of scans sent',
+  NOT_ENOUGH_PHOTOS: 'The scan needs more photos',
+  NOT_SUBMITTABLE: 'The scan can no longer be submitted',
+  NOT_READY: 'Only a ready scan can be applied',
+  NOT_DISCARDABLE: 'The scan cannot be discarded in its current status',
+} as const;
+
+// Machine-readable `extensions.code` of the scan errors, mapped to Spanish copy by the admin.
+export const DISH_SCAN_ERROR_CODES = {
+  AR_INACTIVE: 'AR_INACTIVE',
+  AR_LIMIT_REACHED: 'AR_LIMIT_REACHED',
+  DISH_SCAN_LIMIT: 'DISH_SCAN_LIMIT',
+  NOT_ENOUGH_PHOTOS: 'NOT_ENOUGH_PHOTOS',
+  NOT_SUBMITTABLE: 'DISH_SCAN_NOT_SUBMITTABLE',
+  NOT_READY: 'DISH_SCAN_NOT_READY',
+  NOT_DISCARDABLE: 'DISH_SCAN_NOT_DISCARDABLE',
+} as const;
+
+export const DISH_SCAN_LIMITS = {
+  // KIRI floor.
+  MIN_PHOTOS: 20,
+  // Scans sent to KIRI per dish (discarded ones included).
+  MAX_SUBMITTED_PER_DISH: 3,
+  MIN_PLATE_DIAMETER_CM: 10,
+  MAX_PLATE_DIAMETER_CM: 60,
+  MAX_COVERAGE_PERCENT: 100,
+  // Newest scans listed per dish.
+  MAX_LISTED_PER_DISH: 50,
+  // Scan notices shown on the owner's home (one per dish).
+  MAX_NOTICES: 20,
+} as const;
+
+// Postgres error code of a unique violation.
+export const PG_UNIQUE_VIOLATION = '23505';
+
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+
+// Postgres-backed scan worker (src/dish-scans/worker).
+export const DISH_SCAN_WORKER = {
+  TICK_MS: 5 * SECOND_MS,
+  // Scans claimed per tick and per process.
+  CLAIM_BATCH_SIZE: 3,
+  // A claimed scan is invisible to other workers this long (also the crash
+  // recovery delay). Longer than any single provider call.
+  LOCK_SECONDS: 120,
+  // Status poll while the provider reconstructs (the webhook only shortens it).
+  POLL_INTERVAL_MS: 15 * SECOND_MS,
+  // Per step (create job, poll, download + optimize); reset on each new step.
+  MAX_ATTEMPTS_PER_STEP: 5,
+  RETRY_BASE_DELAY_MS: 10 * SECOND_MS,
+  RETRY_MAX_DELAY_MS: 10 * MINUTE_MS,
+  PROCESSING_TIMEOUT_MS: 2 * HOUR_MS,
+} as const;
+
+// "Pintando texturas" (step 3) of the processing screen: from this provider
+// progress, or after this long processing when the provider reports none.
+export const SCAN_TEXTURE_STAGE = {
+  MIN_PROGRESS: 50,
+  MIN_ELAPSED_MS: 10 * MINUTE_MS,
+} as const;
+
+export const PROGRESS_MAX = 100;
+
+// Timeouts of the provider HTTP calls.
+export const PHOTOGRAMMETRY_TIMEOUTS_MS = {
+  UPLOAD: 60 * SECOND_MS,
+  STATUS: 15 * SECOND_MS,
+  // Fetching the model zip from the signed link.
+  DOWNLOAD: 60 * SECOND_MS,
+} as const;
+
+// `dish_scans.failure_reason`: shown to the owner as is, so in Spanish.
+export const DISH_SCAN_FAILURE_REASONS = {
+  PROVIDER_FAILED:
+    'KIRI no pudo crear el modelo con estas fotos. Intenta de nuevo con más luz y moviéndote más despacio.',
+  PROVIDER_TIMEOUT: 'KIRI tardó demasiado',
+  MODEL_EXPIRED:
+    'El modelo expiró en KIRI antes de descargarlo. Intenta de nuevo.',
+  JOB_NOT_FOUND: 'KIRI no encuentra este trabajo. Intenta de nuevo.',
+  NO_CREDITS:
+    'No hay créditos de KIRI disponibles. Escríbenos para resolverlo.',
+  REJECTED_PHOTOS: 'KIRI rechazó las fotos. Intenta de nuevo.',
+  UPLOAD_UNCONFIRMED: 'No pudimos confirmar el envío a KIRI. Intenta de nuevo.',
+  PROVIDER_UNAVAILABLE:
+    'KIRI no respondió después de varios intentos. Intenta de nuevo más tarde.',
+  PROVIDER_AUTH:
+    'La conexión con KIRI no está configurada. Escríbenos para resolverlo.',
+  MODEL_PROCESSING: 'No pudimos preparar el modelo 3D. Intenta de nuevo.',
+  MODEL_TOO_LARGE:
+    'El modelo 3D quedó demasiado pesado para verse en el teléfono. Intenta de nuevo con menos fondo alrededor del plato.',
+  MODEL_INVALID: 'El modelo que devolvió KIRI está dañado. Intenta de nuevo.',
+  DISH_DELETED: 'El plato fue eliminado.',
+  PHOTOS_MISSING: 'Faltan fotos del escaneo. Vuelve a escanear el plato.',
+} as const;
+
+export const KIRI_WEBHOOK_PATH = 'webhooks/kiri';
+
+export const KIRI_WEBHOOK_MESSAGES = {
+  INVALID_SECRET: 'Invalid webhook secret',
+} as const;
+
+// Fake photogrammetry provider (PHOTOGRAMMETRY_PROVIDER=fake).
+export const FAKE_PHOTOGRAMMETRY = {
+  JOB_ID_PREFIX: 'fake',
+  // A fake job reports progress for this long, then is done.
+  PROCESSING_MS: 20 * SECOND_MS,
+} as const;
+
+// Content types of the stored scan models.
+export const MODEL_CONTENT_TYPES = {
+  glb: 'model/gltf-binary',
+  usdz: 'model/vnd.usdz+zip',
+} as const;
+
+// Output of the model optimizer and the USDZ converter (spec §6).
+export const MODEL_PROCESSING = {
+  // Budget of each file (.glb and .usdz).
+  MAX_OUTPUT_BYTES: 5 * 1024 * 1024,
+  JPEG_QUALITY: 85,
+  CENTIMETERS_PER_METER: 100,
+  // Attempts, in order, until both files fit the budget: texture size first,
+  // then the share of the mesh vertices kept by the simplifier.
+  BUDGET_STEPS: [
+    { maxTextureSizePx: 2048, keptVertexRatio: 1 },
+    { maxTextureSizePx: 1024, keptVertexRatio: 1 },
+    { maxTextureSizePx: 1024, keptVertexRatio: 0.5 },
+    { maxTextureSizePx: 1024, keptVertexRatio: 0.25 },
+    { maxTextureSizePx: 1024, keptVertexRatio: 0.125 },
+  ],
+  // Simplifier error limit, as a fraction of the mesh radius (1% of a 27 cm
+  // plate is about 1.4 mm).
+  SIMPLIFY_MAX_ERROR: 0.01,
+  // The .usdz cannot use Draco: raw geometry plus textures, with headroom
+  // for the USD metadata and the zip.
+  USDZ_OVERHEAD_FACTOR: 1.1,
+  // Running the Python USD packager.
+  USD_PACKAGER_TIMEOUT_MS: 2 * MINUTE_MS,
+  USD_PROBE_TIMEOUT_MS: 30 * SECOND_MS,
+  USD_PACKAGER_MAX_OUTPUT_BYTES: 1024 * 1024,
+  // Worker threads for the CPU-heavy steps. With 2 at a time and these
+  // timeouts, a scan waiting for a slot stays inside its 2 min lease.
+  WORKER_MAX_CONCURRENT_JOBS: 2,
+  WORKER_OPTIMIZE_TIMEOUT_MS: 90 * SECOND_MS,
+  WORKER_USD_SOURCE_TIMEOUT_MS: 60 * SECOND_MS,
+  // A runaway model exhausts the worker's heap, not the API's.
+  WORKER_MAX_HEAP_MB: 2048,
 } as const;

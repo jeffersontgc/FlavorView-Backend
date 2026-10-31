@@ -28,25 +28,30 @@ const toPublicMenuDishOption = (option: DishOption): PublicMenuDishOption => ({
   items: (option.items ?? []).map(toPublicMenuDishOptionItem),
 });
 
-const toPublicMenuDish = (dish: Dish): PublicMenuDish => ({
+// Models stay stored while AR is inactive; they just are not shown.
+const toPublicMenuDish = (dish: Dish, isArActive: boolean): PublicMenuDish => ({
   uuid: dish.uuid,
   name: dish.name,
   slug: dish.slug,
   description: dish.description,
   price: dish.price,
   imageUrl: dish.imageUrl,
-  modelGlbUrl: dish.modelGlbUrl,
-  modelUsdzUrl: dish.modelUsdzUrl,
+  modelGlbUrl: isArActive ? dish.modelGlbUrl : null,
+  modelUsdzUrl: isArActive ? dish.modelUsdzUrl : null,
   isAvailable: dish.isAvailable,
   options: (dish.options ?? []).map(toPublicMenuDishOption),
 });
 
-const toPublicMenuCategory = (category: Category, dishes: Dish[]): PublicMenuCategory => ({
+const toPublicMenuCategory = (
+  category: Category,
+  dishes: Dish[],
+  isArActive: boolean,
+): PublicMenuCategory => ({
   uuid: category.uuid,
   name: category.name,
   slug: category.slug,
   description: category.description,
-  dishes: dishes.map(toPublicMenuDish),
+  dishes: dishes.map((dish) => toPublicMenuDish(dish, isArActive)),
 });
 
 // Dishes come in menu order; grouping keeps that order within each category.
@@ -73,7 +78,7 @@ export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dis
     supportedCurrencies: restaurant.supportedCurrencies,
     exchangeRate: restaurant.exchangeRate,
     categories: categories.map((category) =>
-      toPublicMenuCategory(category, dishesByCategory.get(category.id) ?? []),
+      toPublicMenuCategory(category, dishesByCategory.get(category.id) ?? [], restaurant.arDishesActive),
     ),
   };
 };

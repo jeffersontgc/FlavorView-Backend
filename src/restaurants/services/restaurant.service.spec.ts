@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type FindOperator } from 'typeorm';
 import { validate as isUuid, v4 as uuidv4 } from 'uuid';
+import { Dish } from '../../dishes/entity/dishes.entity.js';
 import { UsersService } from '../../users/services/users.service.js';
 import {
   RESTAURANT_MESSAGES,
@@ -12,6 +13,7 @@ import {
 import { PaginationInput } from '../../common/dto/pagination.input.js';
 import { Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
+import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from './restaurant.service.js';
 
@@ -102,7 +104,7 @@ const buildRepository = () => {
       merge: vi.fn((target: Restaurant, ...sources: Partial<Restaurant>[]) => Object.assign(target, ...sources)),
       save: vi.fn(async (restaurant: Restaurant) => (restaurant.id ? restaurant : insert(restaurant, rows))),
       findOne: vi.fn(async ({ where }: { where: SlugWhere }) =>
-        visible().find((row) => row.uuid === where.uuid) ?? null,
+        visible().find((row) => (where.uuid === undefined ? row.id === where.id : row.uuid === where.uuid)) ?? null,
       ),
       exists: vi.fn(async ({ where }: { where: SlugWhere }) =>
         visible().some((row) => row.slug === where.slug && row.id !== excludedId(where.id)),
@@ -119,6 +121,8 @@ describe('RestaurantService', () => {
     setOwnerActive: vi.fn(),
     softDeleteOwnerOfRestaurant: vi.fn(async () => undefined),
   };
+
+  const dishRepository = { createQueryBuilder: vi.fn() };
 
   // Restaurant created through the service plus the owner the users mock answers with.
   const givenRestaurantWithOwner = async () => {
@@ -137,6 +141,7 @@ describe('RestaurantService', () => {
       providers: [
         RestaurantService,
         { provide: getRepositoryToken(Restaurant), useValue: store.repository },
+        { provide: getRepositoryToken(Dish), useValue: dishRepository },
         { provide: DataSource, useValue: store.dataSource },
         { provide: UsersService, useValue: usersService },
       ],
@@ -393,7 +398,97 @@ describe('RestaurantService', () => {
     });
   });
 
+  describe('getArQuota', () => {
+    // Records the query that counts the consumed slots; getCount answers `used`.
+    const givenSlotCounter = (used: number) => {
+      const calls = { innerJoin: [] as unknown[][], where: [] as unknown[][], andWhere: [] as unknown[][] };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getCount = vi.fn(async () => used);
+      dishRepository.createQueryBuilder.mockReturnValue(builder);
+      return calls;
+    };
+
+    const givenRestaurantWithAr = async (arDishesActive: boolean, arDishesLimit: number) => {
+      await service.create(baseInput);
+      Object.assign(store.rows[0], { arDishesActive, arDishesLimit });
+      return { id: store.rows[0].id };
+    };
+
+    it('reports active, limit, used and remaining', async () => {
+      const { id } = await givenRestaurantWithAr(true, 20);
+      givenSlotCounter(12);
+
+      await expect(service.getArQuota(id)).resolves.toEqual({
+        active: true,
+        limit: 20,
+        used: 12,
+        remaining: 8,
+      });
+    });
+
+    it('counts only live dishes of the restaurant that consumed a slot', async () => {
+      const { id } = await givenRestaurantWithAr(true, 5);
+      const calls = givenSlotCounter(0);
+
+      await service.getArQuota(id);
+
+      expect(dishRepository.createQueryBuilder).toHaveBeenCalledWith('dish');
+      expect(calls.innerJoin).toEqual([['dish.category', 'category']]);
+      expect(calls.where).toEqual([['category.restaurantId = :restaurantId', { restaurantId: id }]]);
+      // The query builder hides soft-deleted dishes by itself.
+      expect(calls.andWhere).toEqual([['dish.arSlotConsumedAt IS NOT NULL']]);
+    });
+
+    it('never reports a negative remaining when root lowered the limit below the used', async () => {
+      const { id } = await givenRestaurantWithAr(true, 3);
+      givenSlotCounter(5);
+
+      await expect(service.getArQuota(id)).resolves.toMatchObject({ limit: 3, used: 5, remaining: 0 });
+    });
+
+    it('reports an inactive restaurant with its stored limit', async () => {
+      const { id } = await givenRestaurantWithAr(false, 0);
+      givenSlotCounter(0);
+
+      await expect(service.getArQuota(id)).resolves.toEqual({
+        active: false,
+        limit: 0,
+        used: 0,
+        remaining: 0,
+      });
+    });
+
+    it('throws NotFound for an unknown restaurant', async () => {
+      await expect(service.getArQuota(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('update', () => {
+    it('lets root change the AR switch and limit, leaving the rest alone', async () => {
+      const { uuid } = await service.create(baseInput);
+
+      await service.update(uuid as string, { arDishesActive: true, arDishesLimit: 20 });
+
+      expect(store.rows[0]).toMatchObject({ arDishesActive: true, arDishesLimit: 20, name: baseInput.name });
+    });
+
+    it('refuses null on the AR fields', async () => {
+      const { uuid } = await service.create(baseInput);
+
+      await expect(
+        service.update(uuid as string, { arDishesActive: null } as unknown as UpdateRestaurantInput),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.update(uuid as string, { arDishesLimit: null } as unknown as UpdateRestaurantInput),
+      ).rejects.toThrow(BadRequestException);
+    });
+
     it('changes only the fields sent and keeps the slug', async () => {
       const { uuid } = await service.create(baseInput);
 

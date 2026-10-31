@@ -1,4 +1,4 @@
-import { Field, Float, ObjectType } from '@nestjs/graphql';
+import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
 import {
   Column,
   CreateDateColumn,
@@ -81,6 +81,15 @@ export class Restaurant {
   @Column({ type: 'varchar', length: COLUMN_LENGTH.PHONE, nullable: true })
   @Field(() => String, { nullable: true })
   phone: string | null;
+
+  // Root grants 3D (AR) dishes per restaurant; billing happens outside the system.
+  @Column({ name: 'ar_dishes_active', type: 'boolean', default: false })
+  @Field(() => Boolean)
+  arDishesActive: boolean;
+
+  @Column({ name: 'ar_dishes_limit', type: 'integer', default: 0 })
+  @Field(() => Int)
+  arDishesLimit: number;
 
   // Currency `price` columns are stored in.
   @Column({ type: 'varchar', length: COLUMN_LENGTH.CURRENCY_CODE })

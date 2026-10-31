@@ -31,6 +31,15 @@
 $ yarn install
 ```
 
+The 3D scan pipeline also needs Python (3.10+) with Pixar's `usd-core` to build the `.usdz` for iPhone AR Quick Look:
+
+```bash
+$ py -m pip install -r src/model-processing/usdz/requirements.txt       # Windows
+$ python3 -m pip install -r src/model-processing/usdz/requirements.txt  # Linux / macOS
+```
+
+The interpreter defaults to `py` on Windows and `python3` elsewhere; set `USD_PYTHON_BIN` to use another one. On boot, the API logs `USDZ converter ready`, or an error if the dependency is missing. Without it, the `optimizing` step retries with backoff, then the scan fails after 5 attempts. To check the optimizer and the converter on the fixture, run `yarn build && node scripts/check-model.mjs [plateDiameterCm]`.
+
 ## Compile and run the project
 
 ```bash

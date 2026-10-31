@@ -2,6 +2,17 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type ArQuota {
+  active: Boolean!
+  limit: Int!
+
+  """Never negative, even if root lowered the limit below used"""
+  remaining: Int!
+
+  """Live dishes that already consumed a slot"""
+  used: Int!
+}
+
 type AuthSessionResponse {
   accessToken: String!
   accessTokenExpiresAt: DateTime!
@@ -120,6 +131,12 @@ input CreateOwnerInput {
 input CreateRestaurantInput {
   address: String
 
+  """3D (AR) dishes enabled; off when omitted"""
+  arDishesActive: Boolean
+
+  """Dishes with a 3D model allowed; 0 when omitted"""
+  arDishesLimit: Int
+
   """Brand accent color, #RRGGBB"""
   brandColor: String
   city: String
@@ -168,6 +185,7 @@ A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date
 scalar DateTime
 
 type Dish {
+  arSlotConsumed: Boolean!
   category: Category
   createdAt: DateTime!
   deletedAt: DateTime
@@ -208,6 +226,47 @@ type DishOptionItem {
   uuid: String!
 }
 
+type DishScan {
+  coverage: Float!
+  createdAt: DateTime!
+  failureReason: String
+  glbUrl: String
+  photosCount: Int!
+  plateDiameterCm: Float!
+  sizeBytes: Int
+
+  """User-facing step (1-5) of the processing screen"""
+  stage: Int!
+  status: DishScanStatus!
+  submittedAt: DateTime
+  usdzUrl: String
+  uuid: String!
+}
+
+type DishScanNotice {
+  categoryUuid: String!
+  createdAt: DateTime!
+  dishName: String!
+  dishUuid: String!
+  scanUuid: String!
+
+  """User-facing step (1-5) of the processing screen"""
+  stage: Int!
+  status: DishScanStatus!
+}
+
+enum DishScanStatus {
+  APPLIED
+  CAPTURING
+  DISCARDED
+  FAILED
+  OPTIMIZING
+  PROCESSING
+  QUEUED
+  READY
+  UPLOADING
+}
+
 input DishesFilterInput {
   """Only the dishes of this category"""
   categoryUuid: String
@@ -228,12 +287,14 @@ type MenuStats {
 
 type Mutation {
   activateOwner(uuid: String!): SuccessReponse!
+  applyDishScan(uuid: String!): DishScan!
   createCategory(args: CreateCategoryInput!): SuccessReponse!
   createDish(args: CreateDishInput!): SuccessReponse!
   createDishOption(args: CreateDishOptionInput!, dishUuid: String!): SuccessReponse!
   createDishOptionItem(args: CreateDishOptionItemInput!, optionUuid: String!): SuccessReponse!
   createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
   deactivateOwner(uuid: String!): SuccessReponse!
+  discardDishScan(uuid: String!): DishScan!
   refreshSession: AuthSessionResponse!
   removeCategory(uuid: String!): SuccessReponse!
   removeDish(uuid: String!): SuccessReponse!
@@ -242,6 +303,8 @@ type Mutation {
   removeRestaurant(uuid: String!): SuccessReponse!
   signIn(args: SignInInput!): AuthSessionResponse!
   signOut: SuccessReponse!
+  startDishScan(dishUuid: String!): DishScan!
+  submitDishScan(args: SubmitDishScanInput!, uuid: String!): DishScan!
   updateCategory(args: UpdateCategoryInput!, uuid: String!): SuccessReponse!
   updateDish(args: UpdateDishInput!, uuid: String!): SuccessReponse!
   updateDishOption(args: UpdateDishOptionInput!, uuid: String!): SuccessReponse!
@@ -367,8 +430,12 @@ type Query {
   categories(filter: CategoriesFilterInput, pagination: PaginationInput): PaginatedCategoryOverviews!
   dashboardStats: DashboardStats!
   me: User!
+  myArQuota: ArQuota!
   myCategories(pagination: PaginationInput): PaginatedCategories!
   myDish(uuid: String!): Dish!
+  myDishScan(uuid: String!): DishScan!
+  myDishScanNotices: [DishScanNotice!]!
+  myDishScans(dishUuid: String!): [DishScan!]!
   myDishes(filter: DishesFilterInput, pagination: PaginationInput): PaginatedDishes!
   myMenuStats: MenuStats!
   myRestaurant: Restaurant!
@@ -382,6 +449,8 @@ type Query {
 
 type Restaurant {
   address: String
+  arDishesActive: Boolean!
+  arDishesLimit: Int!
   brandColor: String
   categories: [Category!]
   city: String
@@ -415,6 +484,9 @@ enum RestaurantStatus {
 
 type RestaurantSummary {
   activeCategoriesCount: Int!
+
+  """Live dishes that consumed a 3D (AR) slot"""
+  arDishesUsedCount: Int!
   availableDishesCount: Int!
   categoriesCount: Int!
   dishesCount: Int!
@@ -442,6 +514,14 @@ enum RoleValue {
 input SignInInput {
   email: String!
   password: String!
+}
+
+input SubmitDishScanInput {
+  """Capture coverage in percent (0-100)"""
+  coverage: Float!
+
+  """Real plate diameter in cm (10-60)"""
+  plateDiameterCm: Float!
 }
 
 type SuccessReponse {
@@ -551,6 +631,12 @@ input UpdateMyRestaurantInput {
 
 input UpdateRestaurantInput {
   address: String
+
+  """3D (AR) dishes enabled; off when omitted"""
+  arDishesActive: Boolean
+
+  """Dishes with a 3D model allowed; 0 when omitted"""
+  arDishesLimit: Int
 
   """Brand accent color, #RRGGBB"""
   brandColor: String

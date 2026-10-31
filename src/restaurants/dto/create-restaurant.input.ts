@@ -1,4 +1,4 @@
-import { Field, Float, InputType } from '@nestjs/graphql';
+import { Field, Float, InputType, Int } from '@nestjs/graphql';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsDefined,
+  IsInt,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -16,10 +17,12 @@ import {
   Matches,
   Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { CreateOwnerInput } from '../../users/dto/create-owner.input.js';
 import {
+  AR_DISHES_LIMIT_MAX,
   COLUMN_LENGTH,
   EXCHANGE_RATE_COLUMN,
   EXCHANGE_RATE_MAX,
@@ -116,6 +119,18 @@ export class CreateRestaurantInput {
     description: 'Active when omitted on creation; left unchanged when omitted on update',
   })
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @Field(() => Boolean, { nullable: true, description: '3D (AR) dishes enabled; off when omitted' })
+  arDishesActive?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(AR_DISHES_LIMIT_MAX)
+  @Field(() => Int, { nullable: true, description: 'Dishes with a 3D model allowed; 0 when omitted' })
+  arDishesLimit?: number;
 
   // Required: a restaurant never exists without an owner to manage it.
   @IsDefined()

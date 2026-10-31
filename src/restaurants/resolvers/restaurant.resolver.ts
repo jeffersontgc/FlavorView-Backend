@@ -3,7 +3,7 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
-import { getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
+import { getOwnRestaurantId, getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
 import { PaginationInput } from '../../common/dto/pagination.input.js';
 import { UUID_VERSION } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
@@ -12,6 +12,7 @@ import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
 import { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
 import { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
+import { ArQuota } from '../models/ar-quota.model.js';
 import { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from '../services/restaurant.service.js';
@@ -51,6 +52,13 @@ export class RestaurantResolver {
   @Query(() => Restaurant)
   myRestaurant(@CurrentUser() user: AuthUser): Promise<Restaurant> {
     return this.restaurantService.findByUuid(getOwnRestaurantUuid(user));
+  }
+
+  // 3D dishes the session's restaurant may have and how many it already uses.
+  @Roles(Role.OWNER)
+  @Query(() => ArQuota)
+  myArQuota(@CurrentUser() user: AuthUser): Promise<ArQuota> {
+    return this.restaurantService.getArQuota(getOwnRestaurantId(user));
   }
 
   // The owner account (`args.owner`, required) is created in the same transaction.

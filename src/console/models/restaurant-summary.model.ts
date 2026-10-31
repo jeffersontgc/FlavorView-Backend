@@ -13,4 +13,7 @@ export class RestaurantSummary {
 
   @Field(() => Int)
   availableDishesCount: number;
+
+  @Field(() => Int, { description: 'Live dishes that consumed a 3D (AR) slot' })
+  arDishesUsedCount: number;
 }
