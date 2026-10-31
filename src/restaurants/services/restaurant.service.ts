@@ -138,6 +138,28 @@ export class RestaurantService {
     return { items, pageInfo: formatResponse(page, take, total) };
   }
 
+  // Live restaurants split by the active definition, in one COUNT query.
+  async countByState(): Promise<{ active: number; inactive: number }> {
+    const counts = await this.restaurantRepo
+      .createQueryBuilder('restaurant')
+      .select(`COUNT(*) FILTER (WHERE ${ACTIVE_CONDITION})`, 'active')
+      .addSelect('COUNT(*)', 'total')
+      .setParameter('active', RestaurantStatus.ACTIVE)
+      .getRawOne<{ active: string; total: string }>();
+
+    const active = Number(counts?.active ?? 0);
+    return { active, inactive: Number(counts?.total ?? 0) - active };
+  }
+
+  // The newest live restaurants with their owner (dashboard).
+  findLatest(limit: number): Promise<Restaurant[]> {
+    return this.restaurantRepo.find({
+      relations: { owner: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: limit,
+    });
+  }
+
   /**
    * The restaurant a public menu link points at, or null when it must not be
    * shown: unknown, deleted, switched off by root or with its owner deactivated.

@@ -104,6 +104,18 @@ export class CategoriesService {
     return { items, pageInfo: formatResponse(page, take, total) };
   }
 
+  // Live categories of the restaurant, in one COUNT query.
+  async countByRestaurant(restaurantId: number): Promise<{ total: number; active: number }> {
+    const counts = await this.categoryRepo
+      .createQueryBuilder('category')
+      .select('COUNT(*)', 'total')
+      .addSelect('COUNT(*) FILTER (WHERE category.isActive = true)', 'active')
+      .where('category.restaurantId = :restaurantId', { restaurantId })
+      .getRawOne<{ total: string; active: string }>();
+
+    return { total: Number(counts?.total ?? 0), active: Number(counts?.active ?? 0) };
+  }
+
   // The public menu: only active categories, in menu order.
   findActiveByRestaurant(restaurantId: number): Promise<Category[]> {
     return this.categoryRepo.find({

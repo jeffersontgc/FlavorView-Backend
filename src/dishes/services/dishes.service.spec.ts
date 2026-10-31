@@ -233,6 +233,54 @@ describe('DishesService', () => {
     });
   });
 
+  describe('counts', () => {
+    // Records the builder calls; getRawOne and getCount answer the given values.
+    const givenCountBuilder = (row: { total: string; available: string } | undefined, count = 0) => {
+      const calls = {
+        innerJoin: [] as unknown[][],
+        select: [] as unknown[][],
+        addSelect: [] as unknown[][],
+        where: [] as unknown[][],
+      };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getRawOne = vi.fn(async () => row);
+      builder.getCount = vi.fn(async () => count);
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('countByRestaurant filters by the restaurant through the category and answers numbers', async () => {
+      const calls = givenCountBuilder({ total: '9', available: '7' });
+
+      await expect(service.countByRestaurant(RESTAURANT_ID)).resolves.toEqual({ total: 9, available: 7 });
+      expect(calls.innerJoin).toEqual([['dish.category', 'category']]);
+      expect(calls.where).toEqual([['category.restaurantId = :restaurantId', { restaurantId: RESTAURANT_ID }]]);
+      expect(calls.addSelect).toEqual([['COUNT(*) FILTER (WHERE dish.isAvailable = true)', 'available']]);
+    });
+
+    it('countByRestaurant answers zeros when there is no row', async () => {
+      givenCountBuilder(undefined);
+
+      await expect(service.countByRestaurant(RESTAURANT_ID)).resolves.toEqual({ total: 0, available: 0 });
+    });
+
+    it('countAll joins category and restaurant (so deleted parents leave out their dishes) and returns the count', async () => {
+      const calls = givenCountBuilder(undefined, 12);
+
+      await expect(service.countAll()).resolves.toBe(12);
+      expect(calls.innerJoin).toEqual([
+        ['dish.category', 'category'],
+        ['category.restaurant', 'restaurant'],
+      ]);
+    });
+  });
+
   describe('findForMenu', () => {
     it('does not query when there are no categories', async () => {
       await expect(service.findForMenu([])).resolves.toEqual([]);

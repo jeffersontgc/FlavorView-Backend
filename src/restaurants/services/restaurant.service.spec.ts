@@ -320,6 +320,62 @@ describe('RestaurantService', () => {
     });
   });
 
+  describe('countByState', () => {
+    // Records select/addSelect/setParameter calls; getRawOne answers the given row.
+    const givenCountBuilder = (row: { active: string; total: string } | undefined) => {
+      const calls = { select: [] as unknown[][], addSelect: [] as unknown[][], setParameter: [] as unknown[][] };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getRawOne = vi.fn(async () => row);
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('turns the raw strings into numbers and derives inactive from the total', async () => {
+      givenCountBuilder({ active: '3', total: '4' });
+
+      await expect(service.countByState()).resolves.toEqual({ active: 3, inactive: 1 });
+    });
+
+    it('answers zeros when there is no row', async () => {
+      givenCountBuilder(undefined);
+
+      await expect(service.countByState()).resolves.toEqual({ active: 0, inactive: 0 });
+    });
+
+    it('counts as active only isActive = true with status active', async () => {
+      const calls = givenCountBuilder({ active: '0', total: '0' });
+
+      await service.countByState();
+
+      expect(calls.select).toEqual([
+        ['COUNT(*) FILTER (WHERE restaurant.isActive = true AND restaurant.status = :active)', 'active'],
+      ]);
+      expect(calls.addSelect).toEqual([['COUNT(*)', 'total']]);
+      expect(calls.setParameter).toEqual([['active', RestaurantStatus.ACTIVE]]);
+    });
+  });
+
+  describe('findLatest', () => {
+    it('loads the newest restaurants with their owner, limited', async () => {
+      const find = vi.fn(async () => []);
+      Object.assign(store.repository, { find });
+
+      await service.findLatest(5);
+
+      expect(find).toHaveBeenCalledWith({
+        relations: { owner: true },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        take: 5,
+      });
+    });
+  });
+
   describe('findByUuid', () => {
     it('returns the restaurant', async () => {
       const { uuid } = await service.create(baseInput);

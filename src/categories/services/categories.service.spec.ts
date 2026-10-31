@@ -197,6 +197,36 @@ describe('CategoriesService', () => {
     });
   });
 
+  describe('countByRestaurant', () => {
+    const givenCountBuilder = (row: { total: string; active: string } | undefined) => {
+      const calls = { select: [] as unknown[][], addSelect: [] as unknown[][], where: [] as unknown[][] };
+      const builder: Record<string, unknown> = {};
+      for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getRawOne = vi.fn(async () => row);
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('filters by the restaurant and answers numbers', async () => {
+      const calls = givenCountBuilder({ total: '4', active: '3' });
+
+      await expect(service.countByRestaurant(OWN_RESTAURANT_ID)).resolves.toEqual({ total: 4, active: 3 });
+      expect(calls.where).toEqual([['category.restaurantId = :restaurantId', { restaurantId: OWN_RESTAURANT_ID }]]);
+      expect(calls.addSelect).toEqual([['COUNT(*) FILTER (WHERE category.isActive = true)', 'active']]);
+    });
+
+    it('answers zeros when there is no row', async () => {
+      givenCountBuilder(undefined);
+
+      await expect(service.countByRestaurant(OWN_RESTAURANT_ID)).resolves.toEqual({ total: 0, active: 0 });
+    });
+  });
+
   describe('findActiveByRestaurant (public menu)', () => {
     it('returns only the active categories of the restaurant, in menu order', async () => {
       await createIn(OWN_RESTAURANT_ID, 'Postres', { sortOrder: 2 });

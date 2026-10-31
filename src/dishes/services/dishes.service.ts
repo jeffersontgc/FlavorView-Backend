@@ -162,6 +162,28 @@ export class DishesService {
     });
   }
 
+  // Live dishes of live categories of the restaurant, in one COUNT query.
+  async countByRestaurant(restaurantId: number): Promise<{ total: number; available: number }> {
+    const counts = await this.dishRepo
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .select('COUNT(*)', 'total')
+      .addSelect('COUNT(*) FILTER (WHERE dish.isAvailable = true)', 'available')
+      .where('category.restaurantId = :restaurantId', { restaurantId })
+      .getRawOne<{ total: string; available: string }>();
+
+    return { total: Number(counts?.total ?? 0), available: Number(counts?.available ?? 0) };
+  }
+
+  // Live dishes of live categories of live restaurants (the joins add the deleted_at filters).
+  countAll(): Promise<number> {
+    return this.dishRepo
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .innerJoin('category.restaurant', 'restaurant')
+      .getCount();
+  }
+
   // The dish's current category, or the one it moves to (same restaurant only).
   private async resolveTargetCategory(
     restaurantId: number,

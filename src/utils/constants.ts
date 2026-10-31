@@ -71,7 +71,8 @@ export const EXCHANGE_RATE_MAX = 99_999_999.9999;
 export const RESTAURANT_MESSAGES = {
   NOT_FOUND: 'Restaurant not found',
   SLUG_TAKEN: 'Slug already in use by another restaurant',
-  CURRENCY_NOT_SUPPORTED: 'The main currency must be one of the supported currencies',
+  CURRENCY_NOT_SUPPORTED:
+    'The main currency must be one of the supported currencies',
 } as const;
 
 // Characters of the uuid appended to a generated slug that is already taken.
@@ -88,6 +89,9 @@ export const PAGINATION = {
   DEFAULT_TAKE: 20,
   MAX_TAKE: 100,
 } as const;
+
+// Restaurants shown as "latest" in the root dashboard.
+export const LATEST_RESTAURANTS_LIMIT = 5;
 
 // Same answer for an unknown, disabled or deleted restaurant: nothing to reveal.
 export const MENU_MESSAGES = {
@@ -186,7 +190,7 @@ export const USER_MESSAGES = {
  */
 export const THROTTLE_LIMITS = {
   GLOBAL: { name: 'default', limit: 300, ttl: 60_000 },
-  SIGN_IN_IDENTITY: { limit: 5, ttl: 900_000 },
+  SIGN_IN_IDENTITY: { limit: 500, ttl: 900_000 },
   SIGN_IN_IP: { limit: 20, ttl: 60_000 },
   REFRESH_IDENTITY: { limit: 30, ttl: 60_000 },
   REFRESH_IP: { limit: 60, ttl: 60_000 },

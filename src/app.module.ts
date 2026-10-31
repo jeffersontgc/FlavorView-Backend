@@ -17,6 +17,7 @@ import { appConfig } from './config/app.config.js';
 import { databaseConfig } from './config/database.config.js';
 import { envValidationSchema } from './config/env.validation.js';
 import { jwtConfig } from './config/jwt.config.js';
+import { ConsoleModule } from './console/console.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DishesModule } from './dishes/dishes.module.js';
 import { MenuModule } from './menu/menu.module.js';
@@ -63,6 +64,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DishesModule,
     AnalyticsEventsModule,
     MenuModule,
+    ConsoleModule,
   ],
   controllers: [AppController],
   providers: [
