@@ -2,7 +2,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import request from 'supertest';
 import { DataSource, IsNull, Not } from 'typeorm';
+import { Category } from '../src/categories/categories.entity.js';
 import { DishScanPhoto } from '../src/dish-scans/dish-scan-photos.entity.js';
 import { DishScan } from '../src/dish-scans/dish-scans.entity.js';
 import { Dish } from '../src/dishes/entity/dishes.entity.js';
@@ -45,6 +47,7 @@ const REMOVE_DISH =
   'mutation($uuid: String!) { removeDish(uuid: $uuid) { status } }';
 
 const VALID_SUBMIT_ARGS = { plateDiameterCm: 27, coverage: 92.5 };
+const JPEG_PHOTO = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const MIN_PHOTOS = 20;
 const CONCURRENT_CALLS = 5;
 
@@ -737,5 +740,238 @@ describe('Dish scan lifecycle and AR quota (e2e)', () => {
 
       expect(await quotaOf(owner)).toMatchObject({ used: 1, remaining: 2 });
     });
+
+    it('re-applying a ready scan after the model was removed takes a slot again', async () => {
+      const owner = await givenOwner({ arDishesLimit: 1 });
+      const scan = await givenDishWithAppliedModel(owner);
+      await gql(app, owner.token, UPDATE_DISH, {
+        uuid: owner.dish.uuid,
+        args: { modelGlbUrl: null, modelUsdzUrl: null },
+      });
+      await dataSource
+        .getRepository(DishScan)
+        .update({ id: scan.id }, { glbKey: `scans/${scan.uuid}/model.glb` });
+      expect(await quotaOf(owner)).toMatchObject({ used: 0 });
+
+      const result = await gql(app, owner.token, APPLY, { uuid: scan.uuid });
+
+      expect(result.data?.applyDishScan.status).toBe('APPLIED');
+      expect(
+        (await findDish(dataSource, owner.dish.id)).arSlotConsumedAt,
+      ).not.toBeNull();
+      expect(await quotaOf(owner)).toMatchObject({ used: 1, remaining: 0 });
+    });
+
+    it('answers AR_LIMIT_REACHED when re-applying with the limit full, and leaves the dish without a model', async () => {
+      const owner = await givenOwner({ arDishesLimit: 1 });
+      const scan = await givenSentScan(owner, DishScanStatus.READY, owner.dish, {
+        glbKey: 'scans/a/model.glb',
+      });
+      // Another dish took the only slot while this one had no model
+      await createDish(dataSource, owner.categoryId, {
+        arSlotConsumedAt: new Date(),
+      });
+
+      const result = await gql(app, owner.token, APPLY, { uuid: scan.uuid });
+
+      expect(errorCodeOf(result)).toBe('AR_LIMIT_REACHED');
+      const dish = await findDish(dataSource, owner.dish.id);
+      expect(dish).toMatchObject({ modelGlbUrl: null, arSlotConsumedAt: null });
+      expect((await findScan(dataSource, scan.uuid)).status).toBe(
+        DishScanStatus.READY,
+      );
+    });
+  });
+
+  describe('optimistic concurrency of the dish form', () => {
+    const MY_DISH_VERSION =
+      'query($uuid: String!) { myDish(uuid: $uuid) { updatedAt modelGlbUrl } }';
+
+    it('refuses a save made from a version older than the applied model, keeping the model and the slot', async () => {
+      const owner = await givenOwner({ arDishesLimit: 1 });
+      const formVersion = (
+        await gql(app, owner.token, MY_DISH_VERSION, { uuid: owner.dish.uuid })
+      ).data?.myDish.updatedAt as string;
+      // The phone applies a scan after the desktop form was rendered
+      const scan = await givenSentScan(owner, DishScanStatus.READY, owner.dish, {
+        glbKey: 'scans/x/model.glb',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await gql(app, owner.token, APPLY, { uuid: scan.uuid });
+
+      const stale = await gql(app, owner.token, UPDATE_DISH, {
+        uuid: owner.dish.uuid,
+        args: {
+          price: 200,
+          modelGlbUrl: null,
+          modelUsdzUrl: null,
+          expectedUpdatedAt: formVersion,
+        },
+      });
+
+      expect(errorCodeOf(stale)).toBe('CONFLICT');
+      expect(stale.errors?.[0]?.message).toBe(
+        'The dish changed since it was read',
+      );
+      const dish = await findDish(dataSource, owner.dish.id);
+      expect(dish.modelGlbUrl).toContain('scans/x/model.glb');
+      expect(dish.arSlotConsumedAt).not.toBeNull();
+      expect(Number(dish.price)).toBe(100);
+    });
+
+    it('saves a form made from the current version', async () => {
+      const owner = await givenOwner();
+      const current = (
+        await gql(app, owner.token, MY_DISH_VERSION, { uuid: owner.dish.uuid })
+      ).data?.myDish.updatedAt as string;
+
+      const result = await gql(app, owner.token, UPDATE_DISH, {
+        uuid: owner.dish.uuid,
+        args: { price: 200, expectedUpdatedAt: current },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(Number((await findDish(dataSource, owner.dish.id)).price)).toBe(
+        200,
+      );
+    });
+  });
+
+  describe('deleting a dish or a category with scans in flight', () => {
+    const REMOVE_CATEGORY =
+      'mutation($uuid: String!) { removeCategory(uuid: $uuid) { status } }';
+    const ACTIVE_STATUSES = [
+      DishScanStatus.CAPTURING,
+      DishScanStatus.UPLOADING,
+      DishScanStatus.QUEUED,
+      DishScanStatus.PROCESSING,
+    ] as const;
+
+    // One active scan per dish (partial unique index), each with a photo file and row.
+    const givenActiveScans = async (owner: OwnerContext) => {
+      const scans = [];
+      for (const status of ACTIVE_STATUSES) {
+        const dish = await createDish(dataSource, owner.categoryId);
+        const scan = await createScan(dataSource, dish, owner.restaurant.id, {
+          status,
+          submittedAt:
+            status === DishScanStatus.CAPTURING ||
+            status === DishScanStatus.UPLOADING
+              ? null
+              : new Date(),
+        });
+        await addScanPhotoRows(dataSource, scan, 1);
+        const photoPath = await writeStoredFile(
+          `scans/${scan.uuid}/photos/0.jpg`,
+        );
+        scans.push({ scan, dish, photoPath });
+      }
+      return scans;
+    };
+
+    const expectDiscardedWithoutFiles = async (
+      scans: Awaited<ReturnType<typeof givenActiveScans>>,
+    ) => {
+      for (const { scan, photoPath } of scans) {
+        expect((await findScan(dataSource, scan.uuid)).status).toBe(
+          DishScanStatus.DISCARDED,
+        );
+        expect(existsSync(photoPath)).toBe(false);
+        expect(
+          await dataSource
+            .getRepository(DishScanPhoto)
+            .countBy({ scanId: scan.id }),
+        ).toBe(0);
+      }
+    };
+
+    it("removeDish discards the dish's capturing/uploading/queued/processing scans and deletes their files", async () => {
+      const owner = await givenOwner();
+      const scans = await givenActiveScans(owner);
+
+      for (const { dish } of scans) {
+        await gql(app, owner.token, REMOVE_DISH, { uuid: dish.uuid });
+      }
+
+      await expectDiscardedWithoutFiles(scans);
+    });
+
+    it('removeDish leaves finished scans and other dishes alone', async () => {
+      const owner = await givenOwner();
+      const ready = await givenSentScan(owner, DishScanStatus.READY);
+      const otherDish = await createDish(dataSource, owner.categoryId);
+      const otherScan = await createScan(dataSource, otherDish, owner.restaurant.id, {
+        status: DishScanStatus.UPLOADING,
+      });
+
+      await gql(app, owner.token, REMOVE_DISH, { uuid: owner.dish.uuid });
+
+      expect((await findScan(dataSource, ready.uuid)).status).toBe(
+        DishScanStatus.READY,
+      );
+      expect((await findScan(dataSource, otherScan.uuid)).status).toBe(
+        DishScanStatus.UPLOADING,
+      );
+    });
+
+    it('removeCategory does the same for every dish of the category, and frees their slots', async () => {
+      const owner = await givenOwner({ arDishesLimit: 1 });
+      const scans = await givenActiveScans(owner);
+      await dataSource
+        .getRepository(Dish)
+        .update({ id: scans[2].dish.id }, { arSlotConsumedAt: new Date() });
+      const category = await dataSource
+        .getRepository(Category)
+        .findOneByOrFail({ id: owner.categoryId });
+
+      const result = await gql(app, owner.token, REMOVE_CATEGORY, {
+        uuid: category.uuid,
+      });
+
+      expect(result.errors).toBeUndefined();
+      await expectDiscardedWithoutFiles(scans);
+      expect(await quotaOf(owner)).toMatchObject({ used: 0, remaining: 1 });
+    });
+
+    it.each(['dish', 'category'] as const)(
+      'upload photo / discard / submit / apply on a scan whose %s was deleted answer NOT_FOUND and change nothing',
+      async (deleted) => {
+        const owner = await givenOwner();
+        const uuid = await givenScanReadyToSubmit(owner);
+        await dataSource.query(
+          deleted === 'dish'
+            ? 'UPDATE "dishes" SET "deleted_at" = now() WHERE "id" = $1'
+            : 'UPDATE "categories" SET "deleted_at" = now() WHERE "id" = $1',
+          [deleted === 'dish' ? owner.dish.id : owner.categoryId],
+        );
+
+        const upload = await request(app.getHttpServer())
+          .post(`/dish-scans/${uuid}/photos`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .field('index', '30')
+          .field('ring', 'mid')
+          .attach('photo', JPEG_PHOTO, 'photo.jpg');
+        const discard = await gql(app, owner.token, DISCARD, { uuid });
+        const submitted = await submit(owner, uuid);
+        const applied = await gql(app, owner.token, APPLY, { uuid });
+        const read = await gql(app, owner.token, MY_SCAN, { uuid });
+
+        expect(upload.status).toBe(404);
+        expect(errorCodeOf(discard)).toBe('NOT_FOUND');
+        expect(errorCodeOf(submitted)).toBe('NOT_FOUND');
+        expect(errorCodeOf(applied)).toBe('NOT_FOUND');
+        expect(errorCodeOf(read)).toBe('NOT_FOUND');
+        const scan = await findScan(dataSource, uuid);
+        expect(scan).toMatchObject({
+          status: DishScanStatus.CAPTURING,
+          photosCount: MIN_PHOTOS,
+          submittedAt: null,
+        });
+        expect(
+          existsSync(join(E2E_STORAGE_DIR, 'scans', uuid, 'photos', '30.jpg')),
+        ).toBe(false);
+        expect(await quotaOf(owner)).toMatchObject({ used: 0 });
+      },
+    );
   });
 });
