@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { DishScanCleanup } from '../../dish-scans/dish-scan-cleanup.service.js';
 import { DishScan } from '../../dish-scans/dish-scans.entity.js';
 import { DishScanStatus } from '../../utils/enums/dish-scans.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -61,6 +62,7 @@ export class DishesService {
     private readonly categoriesService: CategoriesService,
     private readonly optionsService: DishOptionsService,
     private readonly storage: FileStorage,
+    private readonly dishScanCleanup: DishScanCleanup,
   ) {}
 
   // A model URL is https, or one of our own stored files (http on localhost in development)
@@ -152,11 +154,15 @@ export class DishesService {
 
   /**
    * Changes only the fields sent. `categoryUuid` moves the dish to another
-   * category of the same restaurant; its slug must be free there too.
+   * category of the same restaurant; its slug must be free there too. With
+   * `expectedUpdatedAt` (the version the form was rendered from), a dish
+   * changed since then is refused instead of overwritten.
    */
-  async update(restaurantId: number, uuid: string, args: UpdateDishInput): Promise<SuccessReponse> {
+  async update(restaurantId: number, uuid: string, input: UpdateDishInput): Promise<SuccessReponse> {
+    const { expectedUpdatedAt, ...args } = input;
     assertNoNullFields(args, REQUIRED_FIELDS);
     const dish = await this.findByUuid(restaurantId, uuid);
+    this.assertNotChangedSince(dish.updatedAt, expectedUpdatedAt);
     // Only a changed URL is checked: re-saving a dish keeps the model it already has
     this.assertModelUrlsAllowed([
       args.modelGlbUrl !== dish.modelGlbUrl ? args.modelGlbUrl : undefined,
@@ -173,10 +179,26 @@ export class DishesService {
     const hasModel = merged.modelGlbUrl !== null || merged.modelUsdzUrl !== null;
 
     await runInTransaction(this.dataSource, async (manager) => {
+      // Re-read under a row lock: a write that landed after findByUuid is caught too
+      if (expectedUpdatedAt) {
+        const locked = await manager.findOne(Dish, {
+          select: { id: true, updatedAt: true },
+          where: { id: dish.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!locked) throw new NotFoundException(DISH_MESSAGES.NOT_FOUND);
+        this.assertNotChangedSince(locked.updatedAt, expectedUpdatedAt);
+      }
       await manager.save(merged);
       if (hadModel && !hasModel) await this.releaseSlotOfRemovedModel(manager, merged);
     });
     return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  private assertNotChangedSince(storedUpdatedAt: Date, expectedUpdatedAt: Date | undefined): void {
+    if (expectedUpdatedAt && storedUpdatedAt.getTime() > expectedUpdatedAt.getTime()) {
+      throw new ConflictException(DISH_MESSAGES.CHANGED_SINCE_READ);
+    }
   }
 
   /**
@@ -195,10 +217,18 @@ export class DishesService {
     if (!hasScanInFlight) await manager.update(Dish, { id: dish.id }, { arSlotConsumedAt: null });
   }
 
-  // Soft delete: the dish leaves the menu and its slug becomes free again.
+  /**
+   * Soft delete: the dish leaves the menu, its slug becomes free again and its
+   * 3D slot stops counting. Its scans in flight are discarded in the same
+   * transaction; their files go after the commit.
+   */
   async remove(restaurantId: number, uuid: string): Promise<SuccessReponse> {
     const dish = await this.findByUuid(restaurantId, uuid);
-    await this.dishRepo.softDelete({ id: dish.id });
+    const discardedScanUuids = await runInTransaction(this.dataSource, async (manager) => {
+      await manager.softDelete(Dish, { id: dish.id });
+      return this.dishScanCleanup.discardActiveScans(manager, { dishId: dish.id });
+    });
+    await this.dishScanCleanup.deleteFilesOf(discardedScanUuids);
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 

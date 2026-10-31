@@ -127,6 +127,8 @@ export const DISH_MESSAGES = {
   NOT_FOUND: 'Dish not found',
   SLUG_TAKEN: 'Slug already in use by another dish of this category',
   MODEL_URL_NOT_ALLOWED: 'Model URLs must use https or point to the FlavorView file storage',
+  // Optimistic concurrency: the form was rendered from an older version of the dish
+  CHANGED_SINCE_READ: 'The dish changed since it was read',
 } as const;
 
 export const DISH_OPTION_MESSAGES = {
@@ -191,7 +193,8 @@ export const USER_MESSAGES = {
 
 /**
  * Rate limits (TTL in ms).
- * - GLOBAL: every request, per client IP (GqlThrottlerGuard).
+ * - GLOBAL: every request (GlobalThrottlerGuard): per user when the access
+ *   token is valid, per client IP otherwise.
  * - The auth throttlers (AuthThrottlerGuard) only run on the auth mutations:
  *   IDENTITY pairs the client IP with the targeted account (email or refresh
  *   token hash), so one source cannot keep guessing one account; IP bounds
@@ -203,6 +206,19 @@ export const THROTTLE_LIMITS = {
   SIGN_IN_IP: { limit: 20, ttl: 60_000 },
   REFRESH_IDENTITY: { limit: 30, ttl: 60_000 },
   REFRESH_IP: { limit: 60, ttl: 60_000 },
+} as const;
+
+// Calls from our own servers (the admin and console BFFs): the secret proves
+// the sender, so its X-Forwarded-For (the end user's IP) can be trusted.
+export const INTERNAL_CALL_HEADERS = {
+  SECRET: 'x-fv-internal',
+  FORWARDED_FOR: 'x-forwarded-for',
+} as const;
+
+// Throttler keys: a signed-in user is counted on its own, anyone else per IP.
+export const THROTTLE_TRACKER_PREFIX = {
+  USER: 'user-',
+  IP: 'ip-',
 } as const;
 
 export const AUTH_THROTTLERS = {

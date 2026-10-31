@@ -10,7 +10,7 @@ import {
 } from '../photogrammetry-provider.js';
 import { PhotogrammetryError } from '../photogrammetry.error.js';
 import { extractGlb } from '../utils/extract-glb.js';
-import { toKiriError } from './kiri-errors.js';
+import { toKiriError, toKiriUploadError } from './kiri-errors.js';
 import {
   KIRI_API_BASE_URL,
   KIRI_ENDPOINTS,
@@ -206,15 +206,17 @@ export class KiriPhotogrammetryProvider extends PhotogrammetryProvider {
 
   /**
    * One KIRI API call. Returns `data` on success and throws a
-   * PhotogrammetryError otherwise. `isNetworkErrorRetryable` is false for the
-   * upload: after a timeout KIRI may have created (and charged) the job.
+   * PhotogrammetryError otherwise. `isIdempotent` is false for the upload:
+   * once its request may have reached KIRI (a timeout, a reset, any answer
+   * that is not a known refusal) the job may exist and be charged, so only a
+   * connection that never opened is retryable.
    */
   private async request<T>(
     operation: string,
     path: string,
     init: RequestInit,
     timeoutMs: number,
-    isNetworkErrorRetryable: boolean,
+    isIdempotent: boolean,
   ): Promise<T | null | undefined> {
     let response: Response;
     try {
@@ -225,7 +227,7 @@ export class KiriPhotogrammetryProvider extends PhotogrammetryProvider {
       });
     } catch (error) {
       const isSafeToRetry =
-        isNetworkErrorRetryable ||
+        isIdempotent ||
         PRE_CONNECTION_ERROR_CODES.includes(getNetworkErrorCode(error) ?? '');
       throw new PhotogrammetryError(
         `KIRI ${operation} request failed: ${(error as Error).message}`,
@@ -238,6 +240,8 @@ export class KiriPhotogrammetryProvider extends PhotogrammetryProvider {
 
     const envelope = await readEnvelope<T>(response);
     if (response.ok && envelope.ok === true) return envelope.data;
-    throw toKiriError(operation, response.status, envelope.code, envelope.msg);
+    throw isIdempotent
+      ? toKiriError(operation, response.status, envelope.code, envelope.msg)
+      : toKiriUploadError(response.status, envelope.code, envelope.msg);
   }
 }

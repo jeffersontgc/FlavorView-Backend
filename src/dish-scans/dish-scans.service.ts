@@ -111,12 +111,13 @@ export class DishScansService {
     const restaurantId = getOwnRestaurantId(user);
 
     return runInTransaction(this.dataSource, async (manager) => {
-      const scan = await manager.findOne(DishScan, {
-        where: { uuid: scanUuid, restaurantId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      // Another restaurant's scan is "not found", never "forbidden".
-      if (!scan) throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
+      // Another restaurant's scan, or one of a deleted dish, is "not found".
+      const { scan } = await this.lockScanContext(
+        manager,
+        restaurantId,
+        scanUuid,
+        false,
+      );
 
       if (!(PHOTO_UPLOAD_STATUSES as readonly string[]).includes(scan.status)) {
         throw new ConflictException(DISH_SCAN_MESSAGES.NOT_ACCEPTING_PHOTOS);
@@ -252,15 +253,13 @@ export class DishScansService {
     });
   }
 
-  // A scan of the owner's restaurant (and of a live dish).
+  // A scan of the owner's restaurant, of a live dish in a live category.
   async findOne(user: AuthUser, scanUuid: string): Promise<DishScan> {
     const manager = this.dataSource.manager;
     const scan = await manager.findOne(DishScan, {
       where: { uuid: scanUuid, restaurantId: getOwnRestaurantId(user) },
     });
-    // The scans of a deleted dish are unreachable (existsBy skips soft-deleted).
-    const isDishLive = scan && (await manager.existsBy(Dish, { id: scan.dishId }));
-    if (!scan || !isDishLive)
+    if (!scan || !(await this.findAliveDish(manager, scan.dishId, false)))
       throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
     return scan;
   }
@@ -299,18 +298,22 @@ export class DishScansService {
 
   /**
    * `ready` -> `applied`: the dish takes the scan's model, and the scan that
-   * was applied before goes back to `ready` (it can be applied again).
+   * was applied before goes back to `ready` (it can be applied again). A dish
+   * without a slot (its model was removed meanwhile) takes one again, under
+   * the restaurant lock, exactly like `submit`.
    */
   async apply(user: AuthUser, scanUuid: string): Promise<DishScan> {
     const restaurantId = getOwnRestaurantId(user);
 
     return runInTransaction(this.dataSource, async (manager) => {
-      const { scan, dish } = await this.lockScanContext(
+      const { scan, dish, restaurant } = await this.lockScanContext(
         manager,
         restaurantId,
         scanUuid,
-        false,
+        true,
       );
+      if (!restaurant)
+        throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
       if (scan.status === DishScanStatus.APPLIED) return scan;
       if (scan.status !== DishScanStatus.READY || !scan.glbKey) {
         return throwDomainError(
@@ -325,6 +328,9 @@ export class DishScansService {
         { dishId: dish.id, status: DishScanStatus.APPLIED, id: Not(scan.id) },
         { status: DishScanStatus.READY },
       );
+      if (!dish.arSlotConsumedAt) {
+        await this.assertSlotAvailable(manager, restaurant);
+      }
       await manager.update(
         Dish,
         { id: dish.id },
@@ -333,6 +339,7 @@ export class DishScansService {
           modelUsdzUrl: scan.usdzKey
             ? this.storage.getPublicUrl(scan.usdzKey)
             : null,
+          arSlotConsumedAt: dish.arSlotConsumedAt ?? new Date(),
         },
       );
       scan.status = DishScanStatus.APPLIED;
@@ -350,11 +357,12 @@ export class DishScansService {
     const restaurantId = getOwnRestaurantId(user);
 
     const outcome = await runInTransaction(this.dataSource, async (manager) => {
-      const scan = await manager.findOne(DishScan, {
-        where: { uuid: scanUuid, restaurantId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!scan) throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
+      const { scan } = await this.lockScanContext(
+        manager,
+        restaurantId,
+        scanUuid,
+        false,
+      );
       if (scan.status === DishScanStatus.DISCARDED)
         return { scan, isNewlyDiscarded: false };
       if (!DISCARDABLE_STATUSES.includes(scan.status)) {
@@ -435,11 +443,8 @@ export class DishScansService {
           lock: { mode: 'pessimistic_write' },
         })
       : null;
-    // A soft-deleted dish is not found, so its scans are unreachable.
-    const dish = await manager.findOne(Dish, {
-      where: { id: unlockedScan.dishId },
-      lock: { mode: 'pessimistic_write' },
-    });
+    // A deleted dish (or one of a deleted category) makes its scans unreachable.
+    const dish = await this.findAliveDish(manager, unlockedScan.dishId, true);
     if (!dish) throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
     const scan = await manager.findOne(DishScan, {
       where: { id: unlockedScan.id },
@@ -447,6 +452,23 @@ export class DishScansService {
     });
     if (!scan) throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
     return { scan, dish, restaurant };
+  }
+
+  /**
+   * The dish, when neither it nor its category is soft-deleted (the inner
+   * join adds both deleted_at filters). The lock only takes the dish row.
+   */
+  private findAliveDish(
+    manager: EntityManager,
+    dishId: number,
+    shouldLock: boolean,
+  ): Promise<Dish | null> {
+    const query = manager
+      .createQueryBuilder(Dish, 'dish')
+      .innerJoin('dish.category', 'category')
+      .where('dish.id = :dishId', { dishId });
+    if (shouldLock) query.setLock('pessimistic_write', undefined, ['dish']);
+    return query.getOne();
   }
 
   private assertArActive(restaurant: Restaurant): void {

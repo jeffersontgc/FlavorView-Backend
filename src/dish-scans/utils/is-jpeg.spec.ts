@@ -1,5 +1,10 @@
 import { isJpeg } from './is-jpeg.js';
-import { buildScanModelKey, buildScanPhotoKey, buildScanPhotosPrefix, buildScanPrefix } from './scan-keys.js';
+import {
+  buildScanModelKey,
+  buildScanPhotoKey,
+  buildScanPhotosPrefix,
+  buildScanPrefix,
+} from './scan-keys.js';
 
 describe('isJpeg', () => {
   it('accepts the JPEG start-of-image marker', () => {

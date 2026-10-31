@@ -19,11 +19,17 @@ import {
   DISH_SCAN_WORKER,
   MODEL_CONTENT_TYPES,
 } from '../../utils/constants.js';
-import { DishScanStatus, WORKER_DISH_SCAN_STATUSES } from '../../utils/enums/dish-scans.js';
+import {
+  DishScanStatus,
+  WORKER_DISH_SCAN_STATUSES,
+} from '../../utils/enums/dish-scans.js';
 import { DishScan } from '../dish-scans.entity.js';
 import { getScanStage } from '../utils/scan-stage.js';
 import { DishScanPipeline } from './dish-scan-pipeline.service.js';
-import { DishScanQueueRepository, type ReadyModel } from './dish-scan-queue.repository.js';
+import {
+  DishScanQueueRepository,
+  type ReadyModel,
+} from './dish-scan-queue.repository.js';
 
 const START = new Date('2026-10-31T12:00:00Z');
 const DISH_ID = 7;
@@ -41,9 +47,17 @@ const buildQueue = () => {
   const scans = new Map<number, DishScan>();
   const photoIndexes = new Map<number, number[]>();
   const aliveDishIds = new Set([DISH_ID]);
-  const update = (scanId: number, expected: Partial<DishScan>, changes: Partial<DishScan>): boolean => {
+  const update = (
+    scanId: number,
+    expected: Partial<DishScan>,
+    changes: Partial<DishScan>,
+  ): boolean => {
     const scan = scans.get(scanId);
-    const matches = scan && Object.entries(expected).every(([key, value]) => scan[key as keyof DishScan] === value);
+    const matches =
+      scan &&
+      Object.entries(expected).every(
+        ([key, value]) => scan[key as keyof DishScan] === value,
+      );
     if (!scan || !matches) return false;
     Object.assign(scan, changes);
     return true;
@@ -53,54 +67,100 @@ const buildQueue = () => {
   const queue = {
     extendLock: vi.fn(async () => undefined),
     isDishAlive: vi.fn(async (dishId: number) => aliveDishIds.has(dishId)),
-    findPhotoIndexes: vi.fn(async (scanId: number) => photoIndexes.get(scanId) ?? []),
-    markProcessing: vi.fn(async (scanId: number, provider: string, jobId: string, firstPollAt: Date) =>
-      update(
-        scanId,
-        { status: DishScanStatus.QUEUED, providerJobId: null },
-        {
-          status: DishScanStatus.PROCESSING,
-          provider,
-          providerJobId: jobId,
-          processingStartedAt: new Date(),
-          providerProgress: null,
-          attempts: 0,
-          nextAttemptAt: firstPollAt,
-          lockedUntil: null,
-        },
-      ),
+    findPhotoIndexes: vi.fn(
+      async (scanId: number) => photoIndexes.get(scanId) ?? [],
     ),
-    scheduleNextPoll: vi.fn(async (scanId: number, progress: number | null, nextPollAt: Date) =>
-      update(
-        scanId,
-        { status: DishScanStatus.PROCESSING },
-        { providerProgress: progress, attempts: 0, nextAttemptAt: nextPollAt, lockedUntil: null },
-      ),
+    markProcessing: vi.fn(
+      async (
+        scanId: number,
+        provider: string,
+        jobId: string,
+        firstPollAt: Date,
+      ) =>
+        update(
+          scanId,
+          { status: DishScanStatus.QUEUED, providerJobId: null },
+          {
+            status: DishScanStatus.PROCESSING,
+            provider,
+            providerJobId: jobId,
+            processingStartedAt: new Date(),
+            providerProgress: null,
+            attempts: 0,
+            nextAttemptAt: firstPollAt,
+            lockedUntil: null,
+          },
+        ),
+    ),
+    scheduleNextPoll: vi.fn(
+      async (scanId: number, progress: number | null, nextPollAt: Date) =>
+        update(
+          scanId,
+          { status: DishScanStatus.PROCESSING },
+          {
+            providerProgress: progress,
+            attempts: 0,
+            nextAttemptAt: nextPollAt,
+            lockedUntil: null,
+          },
+        ),
     ),
     markOptimizing: vi.fn(async (scanId: number, progress: number | null) =>
       update(
         scanId,
         { status: DishScanStatus.PROCESSING },
-        { status: DishScanStatus.OPTIMIZING, providerProgress: progress, attempts: 0, nextAttemptAt: new Date(), lockedUntil: null },
+        {
+          status: DishScanStatus.OPTIMIZING,
+          providerProgress: progress,
+          attempts: 0,
+          nextAttemptAt: new Date(),
+          lockedUntil: null,
+        },
       ),
     ),
-    scheduleRetry: vi.fn(async (scanId: number, status: DishScanStatus, attempts: number, nextAttemptAt: Date) =>
-      update(scanId, { status }, { attempts, nextAttemptAt, lockedUntil: null }),
+    scheduleRetry: vi.fn(
+      async (
+        scanId: number,
+        status: DishScanStatus,
+        attempts: number,
+        nextAttemptAt: Date,
+      ) =>
+        update(
+          scanId,
+          { status },
+          { attempts, nextAttemptAt, lockedUntil: null },
+        ),
     ),
     markReady: vi.fn(async (scanId: number, model: ReadyModel) => {
       const isReady = update(
         scanId,
         { status: DishScanStatus.OPTIMIZING },
-        { ...model, ...released, status: DishScanStatus.READY, failureReason: null, attempts: 0 },
+        {
+          ...model,
+          ...released,
+          status: DishScanStatus.READY,
+          failureReason: null,
+          attempts: 0,
+        },
       );
       if (isReady) photoIndexes.delete(scanId);
       return isReady;
     }),
-    markFailed: vi.fn(async (scanId: number, fromStatus: DishScanStatus, failureReason: string) => {
-      const isFailed = update(scanId, { status: fromStatus }, { ...released, status: DishScanStatus.FAILED, failureReason });
-      if (isFailed) photoIndexes.delete(scanId);
-      return isFailed;
-    }),
+    markFailed: vi.fn(
+      async (
+        scanId: number,
+        fromStatus: DishScanStatus,
+        failureReason: string,
+      ) => {
+        const isFailed = update(
+          scanId,
+          { status: fromStatus },
+          { ...released, status: DishScanStatus.FAILED, failureReason },
+        );
+        if (isFailed) photoIndexes.delete(scanId);
+        return isFailed;
+      },
+    ),
   };
   return { queue, scans, photoIndexes, aliveDishIds };
 };
@@ -117,7 +177,9 @@ const buildStorage = () => {
       return file.body;
     }),
     deletePrefix: vi.fn(async (prefix: string) => {
-      [...files.keys()].filter((key) => key.startsWith(`${prefix}/`)).forEach((key) => files.delete(key));
+      [...files.keys()]
+        .filter((key) => key.startsWith(`${prefix}/`))
+        .forEach((key) => files.delete(key));
     }),
     exists: vi.fn(async (key: string) => files.has(key)),
     getPublicUrl: (key: string) => `https://files.test/${key}`,
@@ -131,7 +193,9 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   let provider: FakePhotogrammetryProvider;
   let queueState: ReturnType<typeof buildQueue>;
   let storageState: ReturnType<typeof buildStorage>;
-  const optimizer = { optimize: vi.fn(async (_glb: Buffer, _diameter: number) => OPTIMIZED_GLB) };
+  const optimizer = {
+    optimize: vi.fn(async (_glb: Buffer, _diameter: number) => OPTIMIZED_GLB),
+  };
   const usdzConverter = { convert: vi.fn(async (_glb: Buffer) => USDZ) };
 
   const compile = async (fakeOptions: Partial<FakeProviderOptions> = {}) => {
@@ -155,7 +219,10 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   };
 
   // A submitted scan whose photos were uploaded (rows and files).
-  const givenQueuedScan = (fields: Partial<DishScan> = {}, photos = DISH_SCAN_LIMITS.MIN_PHOTOS): DishScan => {
+  const givenQueuedScan = (
+    fields: Partial<DishScan> = {},
+    photos: number = DISH_SCAN_LIMITS.MIN_PHOTOS,
+  ): DishScan => {
     const scan = Object.assign(new DishScan(), {
       id: queueState.scans.size + 1,
       uuid: uuidv4(),
@@ -175,7 +242,10 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
     const indexes = Array.from({ length: photos }, (_, index) => index);
     queueState.photoIndexes.set(scan.id, indexes);
     indexes.forEach((index) =>
-      storageState.files.set(`scans/${scan.uuid}/photos/${index}.jpg`, { body: Buffer.from([index]), contentType: 'image/jpeg' }),
+      storageState.files.set(`scans/${scan.uuid}/photos/${index}.jpg`, {
+        body: Buffer.from([index]),
+        contentType: 'image/jpeg',
+      }),
     );
     return scan;
   };
@@ -184,8 +254,11 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   const runIfDue = async (scan: DishScan): Promise<boolean> => {
     const current = queueState.scans.get(scan.id) as DishScan;
     const isDue =
-      (WORKER_DISH_SCAN_STATUSES as readonly DishScanStatus[]).includes(current.status) &&
-      (current.nextAttemptAt === null || current.nextAttemptAt.getTime() <= Date.now());
+      (WORKER_DISH_SCAN_STATUSES as readonly DishScanStatus[]).includes(
+        current.status,
+      ) &&
+      (current.nextAttemptAt === null ||
+        current.nextAttemptAt.getTime() <= Date.now());
     if (isDue) await pipeline.run(structuredClone(current));
     return isDue;
   };
@@ -198,16 +271,24 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   const runToEnd = async (scan: DishScan, maxTicks = 50): Promise<DishScan> => {
     for (let tick = 0; tick < maxTicks; tick++) {
       const current = queueState.scans.get(scan.id) as DishScan;
-      if (!(WORKER_DISH_SCAN_STATUSES as readonly DishScanStatus[]).includes(current.status)) return current;
+      if (
+        !(WORKER_DISH_SCAN_STATUSES as readonly DishScanStatus[]).includes(
+          current.status,
+        )
+      )
+        return current;
       if (!(await runIfDue(scan))) advance(DISH_SCAN_WORKER.TICK_MS);
     }
     throw new Error('The scan never left the worker');
   };
 
   const photoFilesOf = (scan: DishScan): string[] =>
-    [...storageState.files.keys()].filter((key) => key.startsWith(`scans/${scan.uuid}/photos/`));
+    [...storageState.files.keys()].filter((key) =>
+      key.startsWith(`scans/${scan.uuid}/photos/`),
+    );
 
-  const scanOf = (scan: DishScan): DishScan => queueState.scans.get(scan.id) as DishScan;
+  const scanOf = (scan: DishScan): DishScan =>
+    queueState.scans.get(scan.id) as DishScan;
 
   beforeEach(async () => {
     vi.useFakeTimers({ now: START, toFake: ['Date'] });
@@ -228,9 +309,17 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
 
     await runIfDue(scan);
     stages.push(getScanStage(scanOf(scan)));
-    expect(scanOf(scan)).toMatchObject({ status: DishScanStatus.PROCESSING, provider: 'fake', attempts: 0 });
-    expect(scanOf(scan).nextAttemptAt?.getTime()).toBe(Date.now() + DISH_SCAN_WORKER.POLL_INTERVAL_MS);
-    expect(createJob.mock.calls[0][0]).toHaveLength(DISH_SCAN_LIMITS.MIN_PHOTOS);
+    expect(scanOf(scan)).toMatchObject({
+      status: DishScanStatus.PROCESSING,
+      provider: 'fake',
+      attempts: 0,
+    });
+    expect(scanOf(scan).nextAttemptAt?.getTime()).toBe(
+      Date.now() + DISH_SCAN_WORKER.POLL_INTERVAL_MS,
+    );
+    expect(createJob.mock.calls[0][0]).toHaveLength(
+      DISH_SCAN_LIMITS.MIN_PHOTOS,
+    );
 
     advance(DISH_SCAN_WORKER.POLL_INTERVAL_MS);
     await runIfDue(scan);
@@ -299,7 +388,12 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
 
     expect(ready.status).toBe(DishScanStatus.READY);
     expect(createJob).toHaveBeenCalledTimes(1);
-    expect(queueState.queue.scheduleRetry.mock.calls.map(([, status, attempts]) => [status, attempts])).toEqual([
+    expect(
+      queueState.queue.scheduleRetry.mock.calls.map(([, status, attempts]) => [
+        status,
+        attempts,
+      ]),
+    ).toEqual([
       [DishScanStatus.OPTIMIZING, 1],
       [DishScanStatus.OPTIMIZING, 2],
     ]);
@@ -314,8 +408,13 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
 
     await runIfDue(scan);
 
-    expect(scanOf(scan)).toMatchObject({ status: DishScanStatus.OPTIMIZING, attempts: 1 });
-    expect(scanOf(scan).nextAttemptAt?.getTime()).toBe(Date.now() + DISH_SCAN_WORKER.RETRY_BASE_DELAY_MS);
+    expect(scanOf(scan)).toMatchObject({
+      status: DishScanStatus.OPTIMIZING,
+      attempts: 1,
+    });
+    expect(scanOf(scan).nextAttemptAt?.getTime()).toBe(
+      Date.now() + DISH_SCAN_WORKER.RETRY_BASE_DELAY_MS,
+    );
     expect(await runIfDue(scan)).toBe(false);
   });
 
@@ -330,13 +429,17 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
       status: DishScanStatus.FAILED,
       failureReason: DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE,
     });
-    expect(queueState.queue.scheduleRetry).toHaveBeenCalledTimes(DISH_SCAN_WORKER.MAX_ATTEMPTS_PER_STEP - 1);
+    expect(queueState.queue.scheduleRetry).toHaveBeenCalledTimes(
+      DISH_SCAN_WORKER.MAX_ATTEMPTS_PER_STEP - 1,
+    );
     expect(createJob).toHaveBeenCalledTimes(1);
   });
 
   it('fails instead of retrying when the job was created but could not be recorded', async () => {
     const createJob = vi.spyOn(provider, 'createJob');
-    queueState.queue.markProcessing.mockRejectedValueOnce(new Error('connection reset'));
+    queueState.queue.markProcessing.mockRejectedValueOnce(
+      new Error('connection reset'),
+    );
     const scan = givenQueuedScan();
 
     const failed = await runToEnd(scan);
@@ -351,15 +454,33 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   it('retries a retryable provider error on create (rate limit) and fails a final one (no credits)', async () => {
     const createJob = vi.spyOn(provider, 'createJob');
     createJob
-      .mockRejectedValueOnce(new PhotogrammetryError('429', true, DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE))
-      .mockRejectedValueOnce(new PhotogrammetryError('403', false, DISH_SCAN_FAILURE_REASONS.NO_CREDITS));
+      .mockRejectedValueOnce(
+        new PhotogrammetryError(
+          '429',
+          true,
+          DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE,
+        ),
+      )
+      .mockRejectedValueOnce(
+        new PhotogrammetryError(
+          '403',
+          false,
+          DISH_SCAN_FAILURE_REASONS.NO_CREDITS,
+        ),
+      );
     const scan = givenQueuedScan();
 
     await runIfDue(scan);
-    expect(scanOf(scan)).toMatchObject({ status: DishScanStatus.QUEUED, attempts: 1 });
+    expect(scanOf(scan)).toMatchObject({
+      status: DishScanStatus.QUEUED,
+      attempts: 1,
+    });
 
     const failed = await runToEnd(scan);
-    expect(failed).toMatchObject({ status: DishScanStatus.FAILED, failureReason: DISH_SCAN_FAILURE_REASONS.NO_CREDITS });
+    expect(failed).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.NO_CREDITS,
+    });
   });
 
   it('fails with "KIRI tardó demasiado" after 2 hours of processing, without polling', async () => {
@@ -376,7 +497,9 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
       status: DishScanStatus.FAILED,
       failureReason: DISH_SCAN_FAILURE_REASONS.PROVIDER_TIMEOUT,
     });
-    expect(DISH_SCAN_FAILURE_REASONS.PROVIDER_TIMEOUT).toBe('KIRI tardó demasiado');
+    expect(DISH_SCAN_FAILURE_REASONS.PROVIDER_TIMEOUT).toBe(
+      'KIRI tardó demasiado',
+    );
     expect(getJob).not.toHaveBeenCalled();
   });
 
@@ -393,24 +516,36 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
   });
 
   it('fails at once on a model error that would repeat (too large), with its reason', async () => {
-    optimizer.optimize.mockRejectedValueOnce(new ModelProcessingError('MODEL_TOO_LARGE', 'no budget step fits'));
+    optimizer.optimize.mockRejectedValueOnce(
+      new ModelProcessingError('MODEL_TOO_LARGE', 'no budget step fits'),
+    );
     const scan = givenQueuedScan();
 
     const failed = await runToEnd(scan);
 
-    expect(failed).toMatchObject({ status: DishScanStatus.FAILED, failureReason: DISH_SCAN_FAILURE_REASONS.MODEL_TOO_LARGE });
+    expect(failed).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.MODEL_TOO_LARGE,
+    });
     expect(queueState.queue.scheduleRetry).not.toHaveBeenCalled();
   });
 
   it('retries a crashed model worker and fails with "No pudimos preparar el modelo 3D" after 5 attempts', async () => {
-    optimizer.optimize.mockRejectedValue(new ModelProcessingError('WORKER_FAILED', 'optimize: timed out'));
+    optimizer.optimize.mockRejectedValue(
+      new ModelProcessingError('WORKER_FAILED', 'optimize: timed out'),
+    );
     const scan = givenQueuedScan();
 
     const failed = await runToEnd(scan);
 
-    expect(failed).toMatchObject({ status: DishScanStatus.FAILED, failureReason: DISH_SCAN_FAILURE_REASONS.MODEL_PROCESSING });
+    expect(failed).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.MODEL_PROCESSING,
+    });
     expect(failed.failureReason).toMatch(/^No pudimos preparar el modelo 3D/);
-    expect(optimizer.optimize).toHaveBeenCalledTimes(DISH_SCAN_WORKER.MAX_ATTEMPTS_PER_STEP);
+    expect(optimizer.optimize).toHaveBeenCalledTimes(
+      DISH_SCAN_WORKER.MAX_ATTEMPTS_PER_STEP,
+    );
     optimizer.optimize.mockReset().mockResolvedValue(OPTIMIZED_GLB);
   });
 
@@ -420,7 +555,10 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
 
     const failed = await runToEnd(scan);
 
-    expect(failed).toMatchObject({ status: DishScanStatus.FAILED, failureReason: DISH_SCAN_FAILURE_REASONS.PHOTOS_MISSING });
+    expect(failed).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.PHOTOS_MISSING,
+    });
     expect(createJob).not.toHaveBeenCalled();
   });
 
@@ -431,19 +569,31 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
 
     await runIfDue(scan);
 
-    expect(scanOf(scan)).toMatchObject({ status: DishScanStatus.FAILED, failureReason: DISH_SCAN_FAILURE_REASONS.DISH_DELETED });
+    expect(scanOf(scan)).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
+    });
     expect(createJob).not.toHaveBeenCalled();
     expect(photoFilesOf(scan)).toEqual([]);
   });
 
   it('leaves a scan another worker already moved on untouched (stale claim)', async () => {
-    const scan = givenQueuedScan({ status: DishScanStatus.OPTIMIZING, providerJobId: `fake-${START.getTime()}-job` });
+    const scan = givenQueuedScan({
+      status: DishScanStatus.OPTIMIZING,
+      providerJobId: `fake-${START.getTime()}-job`,
+    });
     const staleCopy = structuredClone(scanOf(scan));
-    Object.assign(scanOf(scan), { status: DishScanStatus.READY, glbKey: 'scans/other/model.glb' });
+    Object.assign(scanOf(scan), {
+      status: DishScanStatus.READY,
+      glbKey: 'scans/other/model.glb',
+    });
 
     await pipeline.run(staleCopy);
 
-    expect(scanOf(scan)).toMatchObject({ status: DishScanStatus.READY, glbKey: 'scans/other/model.glb' });
+    expect(scanOf(scan)).toMatchObject({
+      status: DishScanStatus.READY,
+      glbKey: 'scans/other/model.glb',
+    });
     expect(photoFilesOf(scan)).toHaveLength(DISH_SCAN_LIMITS.MIN_PHOTOS);
   });
 });

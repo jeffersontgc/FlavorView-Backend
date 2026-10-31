@@ -1,8 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import type { PaginationInput } from '../../common/dto/pagination.input.js';
+import { runInTransaction } from '../../database/utils/run-in-transaction.js';
+import { DishScanCleanup } from '../../dish-scans/dish-scan-cleanup.service.js';
 import { CATEGORY_MESSAGES } from '../../utils/constants.js';
 import { assertNoNullFields, nextSortOrder } from '../../utils/helpers.js';
 import { formatResponse, getSkip } from '../../utils/pagination.js';
@@ -36,6 +38,8 @@ export class CategoriesService {
   constructor(
     @InjectRepository(Category)
     private readonly categoryRepo: Repository<Category>,
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly dishScanCleanup: DishScanCleanup,
   ) {}
 
   async create(restaurantId: number, args: CreateCategoryInput): Promise<SuccessReponse> {
@@ -144,10 +148,18 @@ export class CategoriesService {
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 
-  // Soft delete: the category leaves the menu and its slug becomes free again.
+  /**
+   * Soft delete: the category leaves the menu and its slug becomes free again.
+   * Its dishes stop counting against the 3D limit, and their scans in flight
+   * are discarded in the same transaction (their files go after the commit).
+   */
   async remove(restaurantId: number, uuid: string): Promise<SuccessReponse> {
     const category = await this.findByUuid(restaurantId, uuid);
-    await this.categoryRepo.softDelete({ id: category.id });
+    const discardedScanUuids = await runInTransaction(this.dataSource, async (manager) => {
+      await manager.softDelete(Category, { id: category.id });
+      return this.dishScanCleanup.discardActiveScans(manager, { categoryId: category.id });
+    });
+    await this.dishScanCleanup.deleteFilesOf(discardedScanUuids);
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 

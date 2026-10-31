@@ -42,33 +42,80 @@ describe('Local file storage served at /files (e2e)', () => {
     ['model.glb', 'model/gltf-binary'],
     ['model.usdz', 'model/vnd.usdz+zip'],
     ['textures/texture_0.jpg', 'image/jpeg'],
-  ])('serves %s as %s, immutable and loadable from other origins', async (file, contentType) => {
-    const response = await request(app.getHttpServer()).get(`/files/scans/${scanUuid}/${file}`);
+  ])(
+    'serves %s as %s, immutable and loadable from other origins',
+    async (file, contentType) => {
+      const response = await request(app.getHttpServer()).get(
+        `/files/scans/${scanUuid}/${file}`,
+      );
 
-    expect(response.status).toBe(200);
-    expect(response.headers['content-type']).toContain(contentType);
-    expect(response.headers['cache-control']).toBe(IMMUTABLE_CACHE_CONTROL);
-    expect(response.headers['cross-origin-resource-policy']).toBe('cross-origin');
-  });
+      expect(response.status).toBe(200);
+      expect(response.headers['content-type']).toContain(contentType);
+      expect(response.headers['cache-control']).toBe(IMMUTABLE_CACHE_CONTROL);
+      expect(response.headers['cross-origin-resource-policy']).toBe(
+        'cross-origin',
+      );
+    },
+  );
 
   it.each([
     ['the plain path', (uuid: string) => `/files/scans/${uuid}/photos/0.jpg`],
-    ['the photos folder itself', (uuid: string) => `/files/scans/${uuid}/photos/`],
-    ['a percent-encoded letter', (uuid: string) => `/files/scans/${uuid}/%70hotos/0.jpg`],
-    ['an encoded slash', (uuid: string) => `/files/scans/${uuid}%2Fphotos%2F0.jpg`],
-    ['an encoded backslash', (uuid: string) => `/files/scans/${uuid}/photos%5C0.jpg`],
-    ['a malformed escape', (uuid: string) => `/files/scans/${uuid}/photos/%E0%A4%A.jpg`],
-    ['another letter case', (uuid: string) => `/files/scans/${uuid}/PHOTOS/0.jpg`],
-    ['a dot segment', (uuid: string) => `/files/scans/${uuid}/textures/../photos/0.jpg`],
+    [
+      'the photos folder itself',
+      (uuid: string) => `/files/scans/${uuid}/photos/`,
+    ],
+    [
+      'a percent-encoded letter',
+      (uuid: string) => `/files/scans/${uuid}/%70hotos/0.jpg`,
+    ],
+    [
+      'an encoded slash',
+      (uuid: string) => `/files/scans/${uuid}%2Fphotos%2F0.jpg`,
+    ],
+    [
+      'an encoded backslash',
+      (uuid: string) => `/files/scans/${uuid}/photos%5C0.jpg`,
+    ],
+    [
+      'a malformed escape',
+      (uuid: string) => `/files/scans/${uuid}/photos/%E0%A4%A.jpg`,
+    ],
+    [
+      'another letter case',
+      (uuid: string) => `/files/scans/${uuid}/PHOTOS/0.jpg`,
+    ],
+    [
+      'a trailing dot (Windows drops it)',
+      (uuid: string) => `/files/scans/${uuid}/photos./0.jpg`,
+    ],
+    [
+      'a trailing space (Windows drops it)',
+      (uuid: string) => `/files/scans/${uuid}/photos%20/0.jpg`,
+    ],
+    [
+      'a dot segment',
+      (uuid: string) => `/files/scans/${uuid}/textures/../photos/0.jpg`,
+    ],
   ])('never serves capture photos (%s)', async (_case, buildPath) => {
-    const response = await request(app.getHttpServer()).get(buildPath(scanUuid));
+    const response = await request(app.getHttpServer()).get(
+      buildPath(scanUuid),
+    );
 
     expect(response.status).toBe(404);
     expect(response.text).not.toContain('secret photo');
   });
 
   it('answers 404 for a missing file and never lists a folder', async () => {
-    expect((await request(app.getHttpServer()).get(`/files/scans/${scanUuid}/missing.glb`)).status).toBe(404);
-    expect((await request(app.getHttpServer()).get(`/files/scans/${scanUuid}/`)).status).toBe(404);
+    expect(
+      (
+        await request(app.getHttpServer()).get(
+          `/files/scans/${scanUuid}/missing.glb`,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (await request(app.getHttpServer()).get(`/files/scans/${scanUuid}/`))
+        .status,
+    ).toBe(404);
   });
 });

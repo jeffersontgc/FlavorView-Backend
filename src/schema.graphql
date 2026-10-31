@@ -553,6 +553,11 @@ input UpdateDishInput {
   categoryUuid: String
   description: String
 
+  """
+  The dish `updatedAt` the edit started from: a dish changed since then is refused (conflict)
+  """
+  expectedUpdatedAt: DateTime
+
   """2D photo"""
   imageUrl: String
 

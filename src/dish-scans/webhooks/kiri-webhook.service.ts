@@ -13,7 +13,8 @@ import {
   KIRI_WEBHOOK_PATH,
 } from '../../utils/constants.js';
 import { DishScanQueueRepository } from '../worker/dish-scan-queue.repository.js';
-import { readKiriJobId, secretsMatch } from './kiri-webhook.helpers.js';
+import { secretsMatch } from '../../utils/secrets.js';
+import { readKiriJobId } from './kiri-webhook.helpers.js';
 
 /**
  * KIRI status notifications. KIRI says requests are signed with a "signing

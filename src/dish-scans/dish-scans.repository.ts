@@ -1,7 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import type { DishScanStatus } from '../utils/enums/dish-scans.js';
+import { DataSource, type EntityManager } from 'typeorm';
+import { DISH_SCAN_FAILURE_REASONS } from '../utils/constants.js';
+import {
+  ACTIVE_DISH_SCAN_STATUSES,
+  DishScanStatus,
+} from '../utils/enums/dish-scans.js';
+
+// Which dishes lose their scans: one dish, or every dish of a category.
+export type DishScanOwnerFilter =
+  | { dishId: number }
+  | { categoryId: number };
+
+interface DiscardedScanRow {
+  id: number;
+  uuid: string;
+}
 
 export interface LatestDishScanRow {
   scanUuid: string;
@@ -56,5 +70,45 @@ export class DishScansRepository {
       `,
       [restaurantId, statuses, limit],
     );
+  }
+
+  /**
+   * In the caller's transaction: every non-terminal scan of the dish (or of
+   * the category's dishes) becomes `discarded` and loses its photo rows.
+   * Scans already sent to the provider are discarded too; the worker's
+   * status-guarded writes then refuse them. Returns the uuids, so the caller
+   * deletes their files once the transaction committed.
+   */
+  async discardActiveScans(
+    manager: EntityManager,
+    filter: DishScanOwnerFilter,
+  ): Promise<string[]> {
+    const dishCondition =
+      'dishId' in filter
+        ? `"dish_id" = $1`
+        : `"dish_id" IN (SELECT "id" FROM "dishes" WHERE "category_id" = $1)`;
+    const [rows] = await manager.query<[DiscardedScanRow[], number]>(
+      `
+      UPDATE "dish_scans"
+      SET "status" = $2, "photos_count" = 0, "failure_reason" = $4,
+        "locked_until" = NULL, "next_attempt_at" = NULL, "updated_at" = now()
+      WHERE ${dishCondition}
+        AND "status" = ANY($3::"dish_scans_status_enum"[])
+        AND "deleted_at" IS NULL
+      RETURNING "id", "uuid"
+      `,
+      [
+        'dishId' in filter ? filter.dishId : filter.categoryId,
+        DishScanStatus.DISCARDED,
+        ACTIVE_DISH_SCAN_STATUSES,
+        DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
+      ],
+    );
+    if (rows.length === 0) return [];
+    await manager.query(
+      `DELETE FROM "dish_scan_photos" WHERE "scan_id" = ANY($1::int[])`,
+      [rows.map((row) => row.id)],
+    );
+    return rows.map((row) => row.uuid);
   }
 }

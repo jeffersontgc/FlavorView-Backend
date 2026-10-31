@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ModelProcessingModule } from '../model-processing/model-processing.module.js';
 import { PhotogrammetryModule } from '../photogrammetry/photogrammetry.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { DishScanCleanup } from './dish-scan-cleanup.service.js';
 import { DishScanPhotosController } from './dish-scan-photos.controller.js';
 import { DishScanPhoto } from './dish-scan-photos.entity.js';
 import { DishScan } from './dish-scans.entity.js';
@@ -25,6 +26,7 @@ import { DishScanWorker } from './worker/dish-scan.worker.js';
   controllers: [DishScanPhotosController, KiriWebhookController],
   providers: [
     DishScansService,
+    DishScanCleanup,
     DishScansRepository,
     DishScansResolver,
     DishScanQueueRepository,
@@ -32,6 +34,6 @@ import { DishScanWorker } from './worker/dish-scan.worker.js';
     DishScanWorker,
     KiriWebhookService,
   ],
-  exports: [DishScansService],
+  exports: [DishScansService, DishScanCleanup],
 })
 export class DishScansModule {}

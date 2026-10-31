@@ -13,9 +13,15 @@ import { MODEL_PROCESSING } from '../../utils/constants.js';
 import { ModelProcessingError } from '../model-processing.error.js';
 import { createGltfIo } from './create-gltf-io.js';
 import { GlbBudgetOptimizer } from './glb-budget-optimizer.js';
-import { getMainScene, listTrianglePrimitives } from './gltf-document.helpers.js';
+import {
+  getMainScene,
+  listTrianglePrimitives,
+} from './gltf-document.helpers.js';
 
-const FIXTURE_PATH = resolve(import.meta.dirname, '../../../test/fixtures/plate.glb');
+const FIXTURE_PATH = resolve(
+  import.meta.dirname,
+  '../../../test/fixtures/plate.glb',
+);
 const MILLIMETER = 0.001;
 const HEAVY_TIMEOUT_MS = 180_000;
 const MAX_FIRST_STEP_TEXTURE_PX = 2048;
@@ -39,9 +45,15 @@ const measure = (document: Document): PlacedModel => {
 };
 
 const countVertices = (document: Document): number =>
-  listTrianglePrimitives(document).reduce((total, primitive) => total + (primitive.getAttribute('POSITION')?.getCount() ?? 0), 0);
+  listTrianglePrimitives(document).reduce(
+    (total, primitive) =>
+      total + (primitive.getAttribute('POSITION')?.getCount() ?? 0),
+    0,
+  );
 
-const captureError = async (promise: Promise<unknown>): Promise<ModelProcessingError> => {
+const captureError = async (
+  promise: Promise<unknown>,
+): Promise<ModelProcessingError> => {
   try {
     await promise;
   } catch (error) {
@@ -56,12 +68,17 @@ describe('GlbBudgetOptimizer', () => {
   let optimizer: GlbBudgetOptimizer;
   let fixture: Buffer;
 
-  const expectPlacedOnPlate = (document: Document, plateDiameterCm: number): void => {
+  const expectPlacedOnPlate = (
+    document: Document,
+    plateDiameterCm: number,
+  ): void => {
     const placed = measure(document);
     expect(Math.abs(placed.minY)).toBeLessThanOrEqual(MILLIMETER);
     expect(Math.abs(placed.centerX)).toBeLessThanOrEqual(MILLIMETER);
     expect(Math.abs(placed.centerZ)).toBeLessThanOrEqual(MILLIMETER);
-    expect(Math.abs(placed.horizontalExtent - plateDiameterCm / 100)).toBeLessThanOrEqual(2 * MILLIMETER);
+    expect(
+      Math.abs(placed.horizontalExtent - plateDiameterCm / 100),
+    ).toBeLessThanOrEqual(2 * MILLIMETER);
   };
 
   beforeAll(async () => {
@@ -80,7 +97,9 @@ describe('GlbBudgetOptimizer', () => {
     }, HEAVY_TIMEOUT_MS);
 
     it('fits the 5 MB budget', () => {
-      expect(output.length).toBeLessThanOrEqual(MODEL_PROCESSING.MAX_OUTPUT_BYTES);
+      expect(output.length).toBeLessThanOrEqual(
+        MODEL_PROCESSING.MAX_OUTPUT_BYTES,
+      );
     });
 
     it('rests on Y = 0, centered on X/Z, 27 cm across', () => {
@@ -92,7 +111,9 @@ describe('GlbBudgetOptimizer', () => {
       expect(textures.length).toBeGreaterThan(0);
       for (const texture of textures) {
         expect(texture.getMimeType()).toBe('image/jpeg');
-        expect(Math.max(...(texture.getSize() ?? [Infinity]))).toBeLessThanOrEqual(MAX_FIRST_STEP_TEXTURE_PX);
+        expect(
+          Math.max(...(texture.getSize() ?? [Infinity])),
+        ).toBeLessThanOrEqual(MAX_FIRST_STEP_TEXTURE_PX);
       }
     });
 
@@ -100,11 +121,20 @@ describe('GlbBudgetOptimizer', () => {
       const json = readGlbJson(output);
       expect(json.extensionsUsed).toContain('KHR_draco_mesh_compression');
       expect(json.extensionsRequired).toContain('KHR_draco_mesh_compression');
-      expect(document.getRoot().listMaterials().map((material) => material.getAlphaMode())).toEqual(['OPAQUE']);
+      expect(
+        document
+          .getRoot()
+          .listMaterials()
+          .map((material) => material.getAlphaMode()),
+      ).toEqual(['OPAQUE']);
     });
 
     it('keeps smooth normals on the mesh', () => {
-      expect(listTrianglePrimitives(document).every((primitive) => primitive.getAttribute('NORMAL') !== null)).toBe(true);
+      expect(
+        listTrianglePrimitives(document).every(
+          (primitive) => primitive.getAttribute('NORMAL') !== null,
+        ),
+      ).toBe(true);
     });
   });
 
@@ -113,7 +143,10 @@ describe('GlbBudgetOptimizer', () => {
     async (plateDiameterCm) => {
       const output = await optimizer.optimize(fixture, plateDiameterCm);
 
-      expectPlacedOnPlate(await io.readBinary(new Uint8Array(output)), plateDiameterCm);
+      expectPlacedOnPlate(
+        await io.readBinary(new Uint8Array(output)),
+        plateDiameterCm,
+      );
     },
     HEAVY_TIMEOUT_MS,
   );
@@ -125,12 +158,18 @@ describe('GlbBudgetOptimizer', () => {
       const document = await io.readBinary(new Uint8Array(output));
 
       expectPlacedOnPlate(document, 23);
-      expect(output.length).toBeLessThanOrEqual(MODEL_PROCESSING.MAX_OUTPUT_BYTES);
+      expect(output.length).toBeLessThanOrEqual(
+        MODEL_PROCESSING.MAX_OUTPUT_BYTES,
+      );
       const texture = document.getRoot().listTextures()[0];
       expect(texture.getMimeType()).toBe('image/jpeg');
-      expect(texture.getSize()).toEqual([MAX_FIRST_STEP_TEXTURE_PX, MAX_FIRST_STEP_TEXTURE_PX]);
+      expect(texture.getSize()).toEqual([
+        MAX_FIRST_STEP_TEXTURE_PX,
+        MAX_FIRST_STEP_TEXTURE_PX,
+      ]);
       // Upright: the widest ring (the cake base) lies on the table, not on top.
-      const positions = listTrianglePrimitives(document)[0].getAttribute('POSITION')!;
+      const positions =
+        listTrianglePrimitives(document)[0].getAttribute('POSITION')!;
       const { max } = getBounds(getMainScene(document)!);
       const radiusAt = (isBase: boolean): number => {
         const element: number[] = [];
@@ -139,7 +178,8 @@ describe('GlbBudgetOptimizer', () => {
           positions.getElement(i, element);
           const isNearBase = element[1] < max[1] * 0.1;
           const isNearTop = element[1] > max[1] * 0.9;
-          if ((isBase && isNearBase) || (!isBase && isNearTop)) widest = Math.max(widest, Math.hypot(element[0], element[2]));
+          if ((isBase && isNearBase) || (!isBase && isNearTop))
+            widest = Math.max(widest, Math.hypot(element[0], element[2]));
         }
         return widest;
       };
@@ -152,13 +192,19 @@ describe('GlbBudgetOptimizer', () => {
     'steps the textures down to 1024 px and simplifies the mesh until a heavy model fits',
     async () => {
       const heavy = await buildHeavyGlb(io, 320, 2048);
-      const inputVertices = countVertices(await io.readBinary(new Uint8Array(heavy)));
+      const inputVertices = countVertices(
+        await io.readBinary(new Uint8Array(heavy)),
+      );
 
       const output = await optimizer.optimize(heavy, 27);
       const document = await io.readBinary(new Uint8Array(output));
 
-      expect(output.length).toBeLessThanOrEqual(MODEL_PROCESSING.MAX_OUTPUT_BYTES);
-      expect(Math.max(...document.getRoot().listTextures()[0].getSize()!)).toBeLessThanOrEqual(MAX_REDUCED_TEXTURE_PX);
+      expect(output.length).toBeLessThanOrEqual(
+        MODEL_PROCESSING.MAX_OUTPUT_BYTES,
+      );
+      expect(
+        Math.max(...document.getRoot().listTextures()[0].getSize()!),
+      ).toBeLessThanOrEqual(MAX_REDUCED_TEXTURE_PX);
       expect(countVertices(document)).toBeLessThan(inputVertices);
       expectPlacedOnPlate(document, 27);
     },
@@ -168,7 +214,9 @@ describe('GlbBudgetOptimizer', () => {
   it(
     'gives up with MODEL_TOO_LARGE (final) when even the last step does not fit',
     async () => {
-      const error = await captureError(optimizer.optimize(await buildTriangleSoupGlb(io, 60_000), 27));
+      const error = await captureError(
+        optimizer.optimize(await buildTriangleSoupGlb(io, 60_000), 27),
+      );
 
       expect(error.code).toBe('MODEL_TOO_LARGE');
       expect(error.retryable).toBe(false);
@@ -177,14 +225,25 @@ describe('GlbBudgetOptimizer', () => {
   );
 
   it.each([
-    ['random bytes', async () => Buffer.from(Array.from({ length: 2048 }, (_, i) => (i * 31) % 256))],
-    ['a truncated .glb', async () => fixture.subarray(0, Math.floor(fixture.length / 2))],
+    [
+      'random bytes',
+      async () =>
+        Buffer.from(Array.from({ length: 2048 }, (_, i) => (i * 31) % 256)),
+    ],
+    [
+      'a truncated .glb',
+      async () => fixture.subarray(0, Math.floor(fixture.length / 2)),
+    ],
     ['a .glb without a mesh', async () => buildMeshlessGlb(io)],
     ['an empty buffer', async () => Buffer.alloc(0)],
   ])('rejects %s with MODEL_INVALID', async (_case, buildInput) => {
-    const error = await captureError(optimizer.optimize(await buildInput(), 27));
+    const error = await captureError(
+      optimizer.optimize(await buildInput(), 27),
+    );
 
     expect(error.code).toBe('MODEL_INVALID');
-    expect(error.failureReason).toBe('El modelo que devolvió KIRI está dañado. Intenta de nuevo.');
+    expect(error.failureReason).toBe(
+      'El modelo que devolvió KIRI está dañado. Intenta de nuevo.',
+    );
   });
 });

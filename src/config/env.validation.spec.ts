@@ -24,7 +24,8 @@ const S3_ENV = {
 };
 
 const errorOf = (env: Record<string, string>): string | undefined =>
-  envValidationSchema.validate({ ...BASE_ENV, ...env }, { abortEarly: false }).error?.message;
+  envValidationSchema.validate({ ...BASE_ENV, ...env }, { abortEarly: false })
+    .error?.message;
 
 describe('envValidationSchema (scan settings)', () => {
   it('accepts the minimal development env and defaults the storage driver to local', () => {
@@ -37,42 +38,62 @@ describe('envValidationSchema (scan settings)', () => {
   it('defaults the provider to kiri, which then needs its key', () => {
     const { PHOTOGRAMMETRY_PROVIDER: _provider, ...withoutProvider } = BASE_ENV;
 
-    expect(envValidationSchema.validate(withoutProvider).error?.message).toContain(
-      'PHOTOGRAMMETRY_PROVIDER=kiri requires KIRI_API_KEY',
-    );
-    expect(errorOf({ PHOTOGRAMMETRY_PROVIDER: 'kiri', KIRI_API_KEY: 'key' })).toBeUndefined();
+    expect(
+      envValidationSchema.validate(withoutProvider).error?.message,
+    ).toContain('PHOTOGRAMMETRY_PROVIDER=kiri requires KIRI_API_KEY');
+    expect(
+      errorOf({ PHOTOGRAMMETRY_PROVIDER: 'kiri', KIRI_API_KEY: 'key' }),
+    ).toBeUndefined();
   });
 
   it('refuses an unknown provider', () => {
-    expect(errorOf({ PHOTOGRAMMETRY_PROVIDER: 'meshroom' })).toContain('PHOTOGRAMMETRY_PROVIDER');
+    expect(errorOf({ PHOTOGRAMMETRY_PROVIDER: 'meshroom' })).toContain(
+      'PHOTOGRAMMETRY_PROVIDER',
+    );
   });
 
   it('requires every bucket variable for the s3 driver, naming the missing ones', () => {
     expect(errorOf(S3_ENV)).toBeUndefined();
-    expect(errorOf({ ...S3_ENV, S3_BUCKET: '', S3_SECRET_ACCESS_KEY: '' })).toContain(
-      'STORAGE_DRIVER=s3 requires S3_BUCKET, S3_SECRET_ACCESS_KEY',
-    );
+    expect(
+      errorOf({ ...S3_ENV, S3_BUCKET: '', S3_SECRET_ACCESS_KEY: '' }),
+    ).toContain('STORAGE_DRIVER=s3 requires S3_BUCKET, S3_SECRET_ACCESS_KEY');
   });
 
   it('requires a webhook secret when the API has a public URL', () => {
     expect(errorOf({ PUBLIC_API_URL: 'https://api.flavorview.app' })).toContain(
       'PUBLIC_API_URL (KIRI webhook) requires KIRI_WEBHOOK_SECRET',
     );
-    expect(errorOf({ PUBLIC_API_URL: 'https://api.flavorview.app', KIRI_WEBHOOK_SECRET: WEBHOOK_SECRET })).toBeUndefined();
+    expect(
+      errorOf({
+        PUBLIC_API_URL: 'https://api.flavorview.app',
+        KIRI_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      }),
+    ).toBeUndefined();
   });
 
   it.each([
     ['too short', 'short-secret'],
     ['not URL-safe', `${'d'.repeat(40)}/?#`],
-  ])('refuses a webhook secret that is %s without echoing it', (_case, secret) => {
-    const message = errorOf({ PUBLIC_API_URL: 'https://api.flavorview.app', KIRI_WEBHOOK_SECRET: secret });
+  ])(
+    'refuses a webhook secret that is %s without echoing it',
+    (_case, secret) => {
+      const message = errorOf({
+        PUBLIC_API_URL: 'https://api.flavorview.app',
+        KIRI_WEBHOOK_SECRET: secret,
+      });
 
-    expect(message).toContain('KIRI_WEBHOOK_SECRET');
-    expect(message).not.toContain(secret);
-  });
+      expect(message).toContain('KIRI_WEBHOOK_SECRET');
+      expect(message).not.toContain(secret);
+    },
+  );
 
   it('refuses a public URL that is not a URL', () => {
-    expect(errorOf({ PUBLIC_API_URL: 'api.flavorview', KIRI_WEBHOOK_SECRET: WEBHOOK_SECRET })).toContain('PUBLIC_API_URL');
+    expect(
+      errorOf({
+        PUBLIC_API_URL: 'api.flavorview',
+        KIRI_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      }),
+    ).toContain('PUBLIC_API_URL');
   });
 
   it('accepts the USD Python interpreter and the fake provider switches', () => {
@@ -84,6 +105,8 @@ describe('envValidationSchema (scan settings)', () => {
         SCAN_WORKER_ENABLED: 'false',
       }),
     ).toBeUndefined();
-    expect(errorOf({ FAKE_PROVIDER_FAIL: 'yes' })).toContain('FAKE_PROVIDER_FAIL');
+    expect(errorOf({ FAKE_PROVIDER_FAIL: 'yes' })).toContain(
+      'FAKE_PROVIDER_FAIL',
+    );
   });
 });

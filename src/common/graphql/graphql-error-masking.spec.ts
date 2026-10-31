@@ -66,6 +66,19 @@ describe('createGraphQLErrorFormatter', () => {
     expect(result.extensions?.code).toBe('CONFLICT');
   });
 
+  it('keeps the machine-readable code of a domain error (AR_LIMIT_REACHED...), in production too', () => {
+    const response = { statusCode: 409, code: 'AR_LIMIT_REACHED', message: 'The restaurant reached its limit of 3D dishes' };
+    const exception = new ConflictException(response);
+    const error = new GraphQLError(exception.message, { originalError: exception });
+    const formatted = buildNestHttpError(response.message, 409, 'INTERNAL_SERVER_ERROR', response);
+
+    const result = createGraphQLErrorFormatter(true)(formatted, error);
+
+    expect(result.message).toBe(response.message);
+    expect(result.extensions?.code).toBe('AR_LIMIT_REACHED');
+    expect(result.extensions?.stacktrace).toBeUndefined();
+  });
+
   it('turns ValidationPipe rejections into their messages', () => {
     const formatted = buildNestHttpError('Bad Request Exception', 400, 'BAD_REQUEST', {
       statusCode: 400,

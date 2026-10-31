@@ -17,6 +17,7 @@ import {
   buildScanModelKey,
   buildScanPhotoKey,
   buildScanPhotosPrefix,
+  buildScanPrefix,
 } from '../utils/scan-keys.js';
 import { DishScanQueueRepository } from './dish-scan-queue.repository.js';
 import { getRetryDelayMs } from './retry-delay.js';
@@ -65,7 +66,7 @@ export class DishScanPipeline {
   async run(scan: DishScan): Promise<void> {
     try {
       if (!(await this.queue.isDishAlive(scan.dishId))) {
-        await this.fail(scan, DISH_SCAN_FAILURE_REASONS.DISH_DELETED);
+        await this.discardForDeletedDish(scan);
         return;
       }
       if (scan.status === DishScanStatus.QUEUED) await this.createJob(scan);
@@ -91,8 +92,34 @@ export class DishScanPipeline {
     );
 
     await this.queue.extendLock(scan.id);
-    const { jobId } = await this.provider.createJob(photos);
+    const { jobId } = await this.sendPhotos(scan, photos);
     await this.recordJob(scan, jobId);
+  }
+
+  /**
+   * The only paid call. Once the request may have reached the provider, no
+   * failure is retried automatically (a retry could create a second job):
+   * only an error the provider marks retryable (a connection that never
+   * opened) runs again. The owner retries by hand, as a new scan.
+   */
+  private async sendPhotos(
+    scan: DishScan,
+    photos: Buffer[],
+  ): Promise<{ jobId: string }> {
+    try {
+      return await this.provider.createJob(photos);
+    } catch (error) {
+      // The provider knows whether its request left: it alone marks an error retryable
+      if (error instanceof PhotogrammetryError) throw error;
+      this.logger.error(
+        `Scan ${scan.uuid}: provider upload failed unexpectedly: ${describeError(error)}`,
+      );
+      throw new PhotogrammetryError(
+        describeError(error),
+        false,
+        DISH_SCAN_FAILURE_REASONS.UPLOAD_UNCONFIRMED,
+      );
+    }
   }
 
   /**
@@ -179,7 +206,11 @@ export class DishScanPipeline {
       usdzKey,
       sizeBytes: glb.length,
     });
-    if (!isReady) return;
+    if (!isReady) {
+      // Discarded meanwhile (its dish was deleted): the model just stored is an orphan
+      if (await this.queue.isDiscarded(scan.id)) await this.deleteFiles(scan);
+      return;
+    }
     this.logger.log(`Scan ${scan.uuid}: ready (${glb.length} bytes)`);
     await this.deletePhotos(scan);
   }
@@ -211,6 +242,29 @@ export class DishScanPipeline {
       // The lock expires and the step is claimed again.
       this.logger.error(
         `Scan ${scan.uuid}: could not record the failed attempt: ${describeError(recordError)}`,
+      );
+    }
+  }
+
+  // The dish (or its category) was deleted: the scan is discarded, never applied.
+  private async discardForDeletedDish(scan: DishScan): Promise<void> {
+    const isDiscarded = await this.queue.markDiscarded(
+      scan.id,
+      scan.status,
+      DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
+    );
+    if (!isDiscarded) return;
+    this.logger.warn(`Scan ${scan.uuid}: discarded, its dish was deleted`);
+    await this.deleteFiles(scan);
+  }
+
+  // Every file of the scan (photos and any model); a leftover is logged, never fatal.
+  private async deleteFiles(scan: DishScan): Promise<void> {
+    try {
+      await this.storage.deletePrefix(buildScanPrefix(scan.uuid));
+    } catch (error) {
+      this.logger.error(
+        `Scan ${scan.uuid}: files not deleted: ${describeError(error)}`,
       );
     }
   }

@@ -35,7 +35,9 @@ const getPasswordHash = (): Promise<string> => {
   return cachedPasswordHash;
 };
 
-export const truncateTestData = async (dataSource: DataSource): Promise<void> => {
+export const truncateTestData = async (
+  dataSource: DataSource,
+): Promise<void> => {
   await dataSource.query(
     `TRUNCATE ${DATA_TABLES.map((table) => `"${table}"`).join(', ')} RESTART IDENTITY CASCADE`,
   );
@@ -55,8 +57,13 @@ export interface SeededOwner {
 
 const uniqueSuffix = (): string => uuidv4().slice(0, 8);
 
-const findRoleId = async (dataSource: DataSource, role: Role): Promise<number> => {
-  const found = await dataSource.getRepository(RoleEntity).findOneByOrFail({ value: role });
+const findRoleId = async (
+  dataSource: DataSource,
+  role: Role,
+): Promise<number> => {
+  const found = await dataSource
+    .getRepository(RoleEntity)
+    .findOneByOrFail({ value: role });
   return found.id;
 };
 
@@ -93,7 +100,9 @@ export const createRestaurantWithOwner = async (
   return { restaurant, user, email };
 };
 
-export const createRootUser = async (dataSource: DataSource): Promise<{ user: User; email: string }> => {
+export const createRootUser = async (
+  dataSource: DataSource,
+): Promise<{ user: User; email: string }> => {
   const email = `root-${uniqueSuffix()}@e2e.test`;
   const user = await dataSource.getRepository(User).save(
     dataSource.getRepository(User).create({
@@ -126,7 +135,11 @@ export const createCategory = (
   );
 };
 
-export const createDish = (dataSource: DataSource, categoryId: number, fields: Partial<Dish> = {}): Promise<Dish> => {
+export const createDish = (
+  dataSource: DataSource,
+  categoryId: number,
+  fields: Partial<Dish> = {},
+): Promise<Dish> => {
   const suffix = uniqueSuffix();
   return dataSource.getRepository(Dish).save(
     dataSource.getRepository(Dish).create({
@@ -141,7 +154,12 @@ export const createDish = (dataSource: DataSource, categoryId: number, fields: P
 };
 
 // A scan row as the lifecycle would leave it (the tests jump straight to a status).
-export const createScan = (dataSource: DataSource, dish: Dish, restaurantId: number, fields: Partial<DishScan> = {}) =>
+export const createScan = (
+  dataSource: DataSource,
+  dish: Dish,
+  restaurantId: number,
+  fields: Partial<DishScan> = {},
+) =>
   dataSource.getRepository(DishScan).save(
     dataSource.getRepository(DishScan).create({
       uuid: uuidv4(),
@@ -153,15 +171,34 @@ export const createScan = (dataSource: DataSource, dish: Dish, restaurantId: num
   );
 
 // Photo rows 0..count-1 (what the upload endpoint writes), and the count on the scan.
-export const addScanPhotoRows = async (dataSource: DataSource, scan: DishScan, count: number): Promise<void> => {
-  await dataSource.getRepository(DishScanPhoto).insert(
-    Array.from({ length: count }, (_, index) => ({ scanId: scan.id, index, ring: ScanRing.LOW })),
-  );
-  await dataSource.getRepository(DishScan).update({ id: scan.id }, { photosCount: count });
+export const addScanPhotoRows = async (
+  dataSource: DataSource,
+  scan: DishScan,
+  count: number,
+): Promise<void> => {
+  await dataSource
+    .getRepository(DishScanPhoto)
+    .insert(
+      Array.from({ length: count }, (_, index) => ({
+        scanId: scan.id,
+        index,
+        ring: ScanRing.LOW,
+      })),
+    );
+  await dataSource
+    .getRepository(DishScan)
+    .update({ id: scan.id }, { photosCount: count });
 };
 
-export const findScan = (dataSource: DataSource, uuid: string): Promise<DishScan> =>
-  dataSource.getRepository(DishScan).findOneOrFail({ where: { uuid }, withDeleted: true });
+export const findScan = (
+  dataSource: DataSource,
+  uuid: string,
+): Promise<DishScan> =>
+  dataSource
+    .getRepository(DishScan)
+    .findOneOrFail({ where: { uuid }, withDeleted: true });
 
 export const findDish = (dataSource: DataSource, id: number): Promise<Dish> =>
-  dataSource.getRepository(Dish).findOneOrFail({ where: { id }, withDeleted: true });
+  dataSource
+    .getRepository(Dish)
+    .findOneOrFail({ where: { id }, withDeleted: true });

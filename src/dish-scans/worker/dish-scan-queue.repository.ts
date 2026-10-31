@@ -81,8 +81,43 @@ export class DishScanQueueRepository {
     );
   }
 
+  // Neither the dish nor its category is soft-deleted (the inner join adds both filters).
   isDishAlive(dishId: number): Promise<boolean> {
-    return this.dataSource.getRepository(Dish).existsBy({ id: dishId });
+    return this.dataSource
+      .getRepository(Dish)
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .where('dish.id = :dishId', { dishId })
+      .getExists();
+  }
+
+  isDiscarded(scanId: number): Promise<boolean> {
+    return this.dataSource
+      .getRepository(DishScan)
+      .existsBy({ id: scanId, status: DishScanStatus.DISCARDED });
+  }
+
+  // The dish is gone: the scan ends as discarded, never applied. Guarded like every transition.
+  markDiscarded(
+    scanId: number,
+    fromStatus: DishScanStatus,
+    failureReason: string,
+  ): Promise<boolean> {
+    return runInTransaction(this.dataSource, async (manager) => {
+      const result = await manager.update(
+        DishScan,
+        { id: scanId, status: fromStatus },
+        {
+          ...RELEASED,
+          status: DishScanStatus.DISCARDED,
+          photosCount: 0,
+          failureReason,
+        },
+      );
+      if (!wasUpdated(result)) return false;
+      await manager.delete(DishScanPhoto, { scanId });
+      return true;
+    });
   }
 
   async findPhotoIndexes(scanId: number): Promise<number[]> {

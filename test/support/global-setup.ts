@@ -9,7 +9,10 @@ import { MIGRATIONS_TABLE_NAME } from '../../src/utils/constants.js';
 import { E2E_STORAGE_DIR, getTestDatabaseName, readDotEnv } from './e2e-env.js';
 import { truncateTestData } from './e2e-database.js';
 
-const MIGRATIONS_DIR = resolve(import.meta.dirname, '../../src/database/migrations');
+const MIGRATIONS_DIR = resolve(
+  import.meta.dirname,
+  '../../src/database/migrations',
+);
 const MAINTENANCE_DATABASE = 'postgres';
 // A database name the CREATE DATABASE below can take without quoting tricks.
 const SAFE_DATABASE_NAME = /^[A-Za-z0-9_]+$/;
@@ -23,16 +26,24 @@ const readConnection = () => {
     port: Number(env.POSTGRES_PORT ?? 5432),
     user: env.POSTGRES_USER ?? '',
     password: env.POSTGRES_PASSWORD ?? '',
-    ssl: env.POSTGRES_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+    ssl:
+      env.POSTGRES_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   };
 };
 
 const ensureDatabase = async (databaseName: string): Promise<void> => {
-  if (!SAFE_DATABASE_NAME.test(databaseName)) throw new Error(`Unsafe test database name: ${databaseName}`);
-  const client = new Client({ ...readConnection(), database: MAINTENANCE_DATABASE });
+  if (!SAFE_DATABASE_NAME.test(databaseName))
+    throw new Error(`Unsafe test database name: ${databaseName}`);
+  const client = new Client({
+    ...readConnection(),
+    database: MAINTENANCE_DATABASE,
+  });
   await client.connect();
   try {
-    const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [databaseName]);
+    const { rowCount } = await client.query(
+      'SELECT 1 FROM pg_database WHERE datname = $1',
+      [databaseName],
+    );
     if (!rowCount) await client.query(`CREATE DATABASE "${databaseName}"`);
   } finally {
     await client.end();
@@ -44,9 +55,16 @@ const loadMigrations = async (): Promise<MigrationClass[]> => {
     .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
     .sort();
   const modules = await Promise.all(
-    files.map((file) => import(pathToFileURL(join(MIGRATIONS_DIR, file)).href) as Promise<Record<string, unknown>>),
+    files.map(
+      (file) =>
+        import(pathToFileURL(join(MIGRATIONS_DIR, file)).href) as Promise<
+          Record<string, unknown>
+        >,
+    ),
   );
-  return modules.flatMap((module) => Object.values(module).filter((value) => typeof value === 'function')) as MigrationClass[];
+  return modules.flatMap((module) =>
+    Object.values(module).filter((value) => typeof value === 'function'),
+  ) as MigrationClass[];
 };
 
 const seedRoles = async (dataSource: DataSource): Promise<void> => {

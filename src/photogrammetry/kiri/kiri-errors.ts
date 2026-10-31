@@ -74,6 +74,31 @@ const RULE_BY_HTTP_STATUS: Record<number, KiriFailureRule> = {
 
 const OUTAGE_RULE = retryable(DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE);
 
+// An upload answer we cannot read as a known refusal: the job may exist (and be paid).
+const UNCONFIRMED_UPLOAD_RULE = final(
+  DISH_SCAN_FAILURE_REASONS.UPLOAD_UNCONFIRMED,
+);
+
+const findKnownRule = (
+  httpStatus: number,
+  bodyCode: number | undefined,
+): KiriFailureRule | undefined =>
+  (bodyCode !== undefined ? RULE_BY_BODY_CODE[bodyCode] : undefined) ??
+  RULE_BY_HTTP_STATUS[httpStatus];
+
+const buildKiriError = (
+  operation: string,
+  httpStatus: number,
+  bodyCode: number | undefined,
+  bodyMessage: string | undefined,
+  rule: KiriFailureRule,
+): PhotogrammetryError =>
+  new PhotogrammetryError(
+    `KIRI ${operation} failed: HTTP ${httpStatus}, code ${bodyCode ?? '-'}, ${bodyMessage ?? 'no message'}`,
+    rule.retryable,
+    rule.failureReason,
+  );
+
 /**
  * Error for a KIRI answer that is not a success. The body code wins (it is
  * the precise one); then the HTTP status; any other 5xx or an unreadable
@@ -84,14 +109,32 @@ export const toKiriError = (
   httpStatus: number,
   bodyCode: number | undefined,
   bodyMessage: string | undefined,
+): PhotogrammetryError =>
+  buildKiriError(
+    operation,
+    httpStatus,
+    bodyCode,
+    bodyMessage,
+    findKnownRule(httpStatus, bodyCode) ?? OUTAGE_RULE,
+  );
+
+/**
+ * Error for a non-success answer to the upload, which creates a paid job.
+ * Nothing is ever retried automatically once the request was sent: a known
+ * refusal keeps its reason, and any other answer (a 5xx, a gateway error, an
+ * unreadable body) is "unconfirmed", since the job may exist.
+ */
+export const toKiriUploadError = (
+  httpStatus: number,
+  bodyCode: number | undefined,
+  bodyMessage: string | undefined,
 ): PhotogrammetryError => {
-  const rule =
-    (bodyCode !== undefined ? RULE_BY_BODY_CODE[bodyCode] : undefined) ??
-    RULE_BY_HTTP_STATUS[httpStatus] ??
-    OUTAGE_RULE;
-  return new PhotogrammetryError(
-    `KIRI ${operation} failed: HTTP ${httpStatus}, code ${bodyCode ?? '-'}, ${bodyMessage ?? 'no message'}`,
-    rule.retryable,
-    rule.failureReason,
+  const knownRule = findKnownRule(httpStatus, bodyCode);
+  return buildKiriError(
+    'upload',
+    httpStatus,
+    bodyCode,
+    bodyMessage,
+    knownRule ? final(knownRule.failureReason) : UNCONFIRMED_UPLOAD_RULE,
   );
 };

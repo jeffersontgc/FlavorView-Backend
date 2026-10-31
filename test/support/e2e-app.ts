@@ -21,10 +21,16 @@ export interface GraphQLResult<T = Record<string, any>> {
  * the e2e database. `override` replaces providers (e.g. model processing).
  */
 export const createE2eApp = async (
-  override: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder,
+  override: (builder: TestingModuleBuilder) => TestingModuleBuilder = (
+    builder,
+  ) => builder,
 ): Promise<NestExpressApplication> => {
-  const moduleRef = await override(Test.createTestingModule({ imports: [AppModule] })).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error'] });
+  const moduleRef = await override(
+    Test.createTestingModule({ imports: [AppModule] }),
+  ).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>({
+    logger: ['error'],
+  });
   configureApp(app, app.get(appConfig.KEY));
   await app.init();
   return app;
@@ -34,11 +40,15 @@ export const createE2eApp = async (
 const resetThrottling = (app: NestExpressApplication): void => {
   const storage = app.get<ThrottlerStorageService>(ThrottlerStorage);
   storage.storage.clear();
-  (storage as unknown as { hitExpirations: Map<string, unknown> }).hitExpirations.clear();
+  (
+    storage as unknown as { hitExpirations: Map<string, unknown> }
+  ).hitExpirations.clear();
 };
 
 // Leaves the database, the stored files and the rate limits as a new run finds them.
-export const resetE2eState = async (app: NestExpressApplication): Promise<void> => {
+export const resetE2eState = async (
+  app: NestExpressApplication,
+): Promise<void> => {
   await truncateTestData(app.get(DataSource));
   await rm(E2E_STORAGE_DIR, { recursive: true, force: true });
   resetThrottling(app);
@@ -56,7 +66,10 @@ export const gql = async <T = Record<string, any>>(
   return response.body as GraphQLResult<T>;
 };
 
-export const signIn = async (app: NestExpressApplication, email: string): Promise<string> => {
+export const signIn = async (
+  app: NestExpressApplication,
+  email: string,
+): Promise<string> => {
   const result = await gql<{ signIn: { accessToken: string } }>(
     app,
     null,
@@ -64,11 +77,15 @@ export const signIn = async (app: NestExpressApplication, email: string): Promis
     { args: { email, password: TEST_PASSWORD } },
   );
   const token = result.data?.signIn.accessToken;
-  if (!token) throw new Error(`Sign-in failed for ${email}: ${JSON.stringify(result.errors)}`);
+  if (!token)
+    throw new Error(
+      `Sign-in failed for ${email}: ${JSON.stringify(result.errors)}`,
+    );
   return token;
 };
 
 export const errorCodeOf = (result: GraphQLResult): string | undefined =>
   result.errors?.[0]?.extensions?.code as string | undefined;
 
-export const errorMessageOf = (result: GraphQLResult): string | undefined => result.errors?.[0]?.message;
+export const errorMessageOf = (result: GraphQLResult): string | undefined =>
+  result.errors?.[0]?.message;

@@ -10,7 +10,9 @@ import { DishScanWorker } from './dish-scan.worker.js';
 const CLAIMED = [{ id: 1 }, { id: 2 }] as DishScan[];
 
 describe('DishScanWorker.tick', () => {
-  const queue = { claimDueScans: vi.fn(async (_limit: number, _provider: string) => CLAIMED) };
+  const queue = {
+    claimDueScans: vi.fn(async (_limit: number, _provider: string) => CLAIMED),
+  };
   const pipeline = { run: vi.fn(async (_scan: DishScan) => undefined) };
 
   const compile = async (isWorkerEnabled: boolean): Promise<DishScanWorker> => {
@@ -35,7 +37,10 @@ describe('DishScanWorker.tick', () => {
 
     await worker.tick();
 
-    expect(queue.claimDueScans).toHaveBeenCalledWith(DISH_SCAN_WORKER.CLAIM_BATCH_SIZE, 'fake');
+    expect(queue.claimDueScans).toHaveBeenCalledWith(
+      DISH_SCAN_WORKER.CLAIM_BATCH_SIZE,
+      'fake',
+    );
     expect(pipeline.run.mock.calls.map(([scan]) => scan.id)).toEqual([1, 2]);
   });
 
@@ -50,7 +55,12 @@ describe('DishScanWorker.tick', () => {
   it('skips a tick while the previous one is still running', async () => {
     const worker = await compile(true);
     let finishRun: () => void = () => undefined;
-    pipeline.run.mockImplementationOnce(() => new Promise<undefined>((resolve) => (finishRun = () => resolve(undefined))));
+    pipeline.run.mockImplementationOnce(
+      () =>
+        new Promise<undefined>(
+          (resolve) => (finishRun = () => resolve(undefined)),
+        ),
+    );
 
     const slowTick = worker.tick();
     await vi.waitFor(() => expect(pipeline.run).toHaveBeenCalled());

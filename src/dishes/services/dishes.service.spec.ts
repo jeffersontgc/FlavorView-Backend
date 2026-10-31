@@ -225,6 +225,47 @@ describe('DishesService', () => {
     });
   });
 
+  describe('model URLs', () => {
+    const STORED_GLB = 'http://localhost:3000/files/scans/abc/model.glb';
+
+    it.each([
+      ['https', { modelGlbUrl: 'https://cdn.example.com/a.glb', modelUsdzUrl: 'https://cdn.example.com/a.usdz' }],
+      ['a file of our storage (http in development)', { modelGlbUrl: STORED_GLB }],
+    ])('accepts %s', async (_case, models) => {
+      await service.create(RESTAURANT_ID, dishInput(models));
+
+      expect(store.rows[0]).toMatchObject(models);
+    });
+
+    it.each([
+      ['another http host', 'http://evil.example.com/a.glb'],
+      ['a lookalike of the storage base', 'http://localhost:3000/files-evil/a.glb'],
+    ])('refuses %s on create before writing anything', async (_case, modelUsdzUrl) => {
+      await expect(service.create(RESTAURANT_ID, dishInput({ modelUsdzUrl }))).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.MODEL_URL_NOT_ALLOWED),
+      );
+      expect(store.manager.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses a new foreign http URL on update and keeps the stored one', async () => {
+      const { uuid } = await service.create(RESTAURANT_ID, dishInput({ modelGlbUrl: STORED_GLB }));
+
+      await expect(
+        service.update(RESTAURANT_ID, uuid as string, { modelGlbUrl: 'http://evil.example.com/a.glb' }),
+      ).rejects.toThrow(new BadRequestException(DISH_MESSAGES.MODEL_URL_NOT_ALLOWED));
+      expect(store.rows[0].modelGlbUrl).toBe(STORED_GLB);
+    });
+
+    it('does not re-check a URL that did not change (a legacy model survives other edits)', async () => {
+      const { uuid } = await service.create(RESTAURANT_ID, dishInput());
+      store.rows[0].modelGlbUrl = 'http://legacy.example.com/old.glb';
+
+      await service.update(RESTAURANT_ID, uuid as string, { name: 'Churrasco 2', modelGlbUrl: 'http://legacy.example.com/old.glb' });
+
+      expect(store.rows[0]).toMatchObject({ name: 'Churrasco 2', modelGlbUrl: 'http://legacy.example.com/old.glb' });
+    });
+  });
+
   describe('remove', () => {
     it('soft-deletes the dish', async () => {
       const { uuid } = await service.create(RESTAURANT_ID, dishInput());

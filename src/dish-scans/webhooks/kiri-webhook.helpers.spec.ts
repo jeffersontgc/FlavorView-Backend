@@ -1,4 +1,5 @@
-import { readKiriJobId, secretsMatch } from './kiri-webhook.helpers.js';
+import { secretsMatch } from '../../utils/secrets.js';
+import { readKiriJobId } from './kiri-webhook.helpers.js';
 
 const SECRET = 'a'.repeat(40);
 

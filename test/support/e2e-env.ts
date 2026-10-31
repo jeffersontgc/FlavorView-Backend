@@ -21,8 +21,11 @@ export const readDotEnv = (): Record<string, string | undefined> => {
 
 // The dedicated `<db>_test` database, never the development one.
 export const getTestDatabaseName = (): string => {
-  const baseName = process.env.POSTGRES_DB ?? readDotEnv().POSTGRES_DB ?? 'web_be';
-  return baseName.endsWith(TEST_DATABASE_SUFFIX) ? baseName : `${baseName}${TEST_DATABASE_SUFFIX}`;
+  const baseName =
+    process.env.POSTGRES_DB ?? readDotEnv().POSTGRES_DB ?? 'web_be';
+  return baseName.endsWith(TEST_DATABASE_SUFFIX)
+    ? baseName
+    : `${baseName}${TEST_DATABASE_SUFFIX}`;
 };
 
 /**
