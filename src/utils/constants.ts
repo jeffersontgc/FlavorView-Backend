@@ -298,9 +298,10 @@ export const DISH_SCAN_WORKER = {
 
 // "Pintando texturas" (step 3) of the processing screen: from this provider
 // progress, or after this long processing when the provider reports none.
+// KIRI reports no progress; a real 64-photo job took ~2 min (Task 10), so half of it.
 export const SCAN_TEXTURE_STAGE = {
   MIN_PROGRESS: 50,
-  MIN_ELAPSED_MS: 10 * MINUTE_MS,
+  MIN_ELAPSED_MS: 1 * MINUTE_MS,
 } as const;
 
 export const PROGRESS_MAX = 100;

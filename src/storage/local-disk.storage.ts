@@ -27,7 +27,8 @@ export class LocalDiskStorage extends FileStorage {
     return url.startsWith(`${this.publicBaseUrl}/`);
   }
 
-  read(key: string): Promise<Buffer> {
+  // Async so a bad key rejects like every other port call (never a sync throw).
+  async read(key: string): Promise<Buffer> {
     return readFile(resolveKeyPath(this.rootDir, key));
   }
 

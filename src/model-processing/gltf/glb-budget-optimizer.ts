@@ -142,11 +142,15 @@ export class GlbBudgetOptimizer {
     // After simplifying, which may move the outermost vertices.
     fitToPlate(candidate, plateDiameterCm);
 
-    const usdzBytes = Math.round(
-      estimateUsdzBytes(candidate) * MODEL_PROCESSING.USDZ_OVERHEAD_FACTOR,
-    );
     await candidate.transform(draco());
     const glb = Buffer.from(await io.writeBinary(candidate));
+    // Estimated from the glb as the converter reads it: Draco decoding splits
+    // vertices on attribute seams (×1.5 on a real KIRI scan, Task 10), so the
+    // pre-Draco document undercounts the usdz geometry.
+    const usdzBytes = Math.round(
+      estimateUsdzBytes(await io.readBinary(new Uint8Array(glb))) *
+        MODEL_PROCESSING.USDZ_OVERHEAD_FACTOR,
+    );
 
     const fits =
       glb.length <= MODEL_PROCESSING.MAX_OUTPUT_BYTES &&

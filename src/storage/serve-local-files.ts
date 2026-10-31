@@ -11,8 +11,22 @@ const CONTENT_TYPES_BY_EXTENSION: Record<string, string> = {
   '.jpg': 'image/jpeg',
 };
 
-// Capture photos belong to the pipeline: never served.
-const PRIVATE_PATH_PATTERN = /\/photos(\/|$)/;
+// Capture photos belong to the pipeline: never served. Either separator
+// counts, since Windows paths also split on a backslash.
+const PRIVATE_PATH_PATTERN = /[\\/]photos(?:[\\/]|$)/;
+
+/**
+ * The path as the static server will resolve it: percent-decoded (it decodes
+ * before reading the disk) and lower-cased (the disk may ignore case, as on
+ * Windows and macOS). Null when it cannot be decoded.
+ */
+const toResolvedPath = (path: string): string | null => {
+  try {
+    return decodeURIComponent(path).toLowerCase();
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Serves the local-disk store at /files (models are public by design and keys
@@ -25,7 +39,8 @@ export const serveLocalFiles = (app: NestExpressApplication): void => {
   app.use(
     LOCAL_FILES_URL_PREFIX,
     (request: Request, response: Response, next: NextFunction) => {
-      if (PRIVATE_PATH_PATTERN.test(request.path)) {
+      const resolvedPath = toResolvedPath(request.path);
+      if (resolvedPath === null || PRIVATE_PATH_PATTERN.test(resolvedPath)) {
         response.status(404).end();
         return;
       }
