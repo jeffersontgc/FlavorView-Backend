@@ -30,6 +30,8 @@ const optionalText = Joi.string().optional().allow('');
 const KIRI_WEBHOOK_SECRET_MIN_LENGTH = 32;
 const URL_SAFE_TOKEN = /^[A-Za-z0-9_-]+$/;
 
+const INTERNAL_SECRET_MIN_LENGTH = 32;
+
 type Env = Record<string, string | undefined>;
 
 // Cross-variable rules: each returns the error message, or null when valid.
@@ -44,6 +46,10 @@ const crossVariableRules: ReadonlyArray<(env: Env) => string | null> = [
   (env) =>
     env.PHOTOGRAMMETRY_PROVIDER === 'kiri' && !env.KIRI_API_KEY
       ? 'PHOTOGRAMMETRY_PROVIDER=kiri requires KIRI_API_KEY'
+      : null,
+  (env) =>
+    env.NODE_ENV === 'production' && !env.FLAVORVIEW_INTERNAL_SECRET
+      ? 'NODE_ENV=production requires FLAVORVIEW_INTERNAL_SECRET'
       : null,
   (env) =>
     env.PUBLIC_API_URL && !env.KIRI_WEBHOOK_SECRET
@@ -73,6 +79,15 @@ export const envValidationSchema = Joi.object({
   CORS_ORIGINS: Joi.string().optional().allow(''),
   COOKIE_DOMAIN: Joi.string().optional().allow(''),
   TRUST_PROXY_HOPS: Joi.number().integer().min(0).optional(),
+  // Shared with the admin and console servers (`openssl rand -hex 32`).
+  FLAVORVIEW_INTERNAL_SECRET: Joi.string()
+    .min(INTERNAL_SECRET_MIN_LENGTH)
+    // The default messages would print the secret.
+    .messages({
+      'string.min': `"FLAVORVIEW_INTERNAL_SECRET" must be at least ${INTERNAL_SECRET_MIN_LENGTH} characters`,
+    })
+    .optional()
+    .allow(''),
   STORAGE_DRIVER: Joi.string().valid('local', 's3').default('local'),
   STORAGE_LOCAL_DIR: Joi.string().optional().allow(''),
   STORAGE_LOCAL_PUBLIC_URL: Joi.string().optional().allow(''),

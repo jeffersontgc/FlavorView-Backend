@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigType } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
+import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -12,7 +13,7 @@ import { AppResolver } from './app.resolver.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
-import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
+import { GlobalThrottlerGuard } from './common/guards/global-throttler.guard.js';
 import { buildGraphQLModuleOptions } from './common/graphql/graphql-module-options.js';
 import { appConfig } from './config/app.config.js';
 import { databaseConfig } from './config/database.config.js';
@@ -59,6 +60,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     // In-memory counters: enough for one instance; several replicas need a
     // shared storage (Redis) so the limits are not multiplied per replica.
     ThrottlerModule.forRoot({ throttlers: [THROTTLE_LIMITS.GLOBAL] }),
+    // GlobalThrottlerGuard checks access tokens (no default secret: it names its own).
+    JwtModule.register({}),
     // @Interval handlers (the dish scan worker).
     ScheduleModule.forRoot(),
     DatabaseModule,
@@ -87,7 +90,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   providers: [
     // Registered here, before AuthModule's guards: floods are refused before
     // any authentication work.
-    { provide: APP_GUARD, useClass: GqlThrottlerGuard },
+    { provide: APP_GUARD, useClass: GlobalThrottlerGuard },
     AppService,
     AppResolver,
   ],

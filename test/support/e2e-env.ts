@@ -10,6 +10,9 @@ const TEST_DATABASE_SUFFIX = '_test';
 export const E2E_STORAGE_DIR = join(tmpdir(), 'web-be-e2e-storage');
 export const E2E_FILES_BASE_URL = 'http://files.e2e.test/files';
 
+// Secret of the calls from our own servers (BFF); a test value, never the one in .env.
+export const E2E_INTERNAL_SECRET = 'e2e-internal-secret-0123456789abcdef-0123456789';
+
 // Values of web-be/.env, read without copying them into process.env.
 export const readDotEnv = (): Record<string, string | undefined> => {
   try {
@@ -48,6 +51,7 @@ export const buildE2eEnv = (): Record<string, string> => ({
   STORAGE_DRIVER: 'local',
   STORAGE_LOCAL_DIR: E2E_STORAGE_DIR,
   STORAGE_LOCAL_PUBLIC_URL: E2E_FILES_BASE_URL,
+  FLAVORVIEW_INTERNAL_SECRET: E2E_INTERNAL_SECRET,
   // Unreachable local port: the telemetry agent sends nothing anywhere.
   OBSERVE_ENDPOINT: 'http://127.0.0.1:9',
 });

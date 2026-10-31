@@ -30,6 +30,9 @@ export const appConfig = registerAs('app', () => {
       process.env.TRUST_PROXY_HOPS === undefined
         ? undefined
         : Number(process.env.TRUST_PROXY_HOPS),
+    // Shared with the admin and console servers: their calls carry it in
+    // X-FV-Internal, and only then is their X-Forwarded-For (the end user) trusted.
+    internalSecret: process.env.FLAVORVIEW_INTERNAL_SECRET?.trim() || undefined,
   };
 });
 

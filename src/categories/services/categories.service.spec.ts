@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
+import { DishScanCleanup } from '../../dish-scans/dish-scan-cleanup.service.js';
 import type { FindOperator } from 'typeorm';
 import { validate as isUuid, v4 as uuidv4 } from 'uuid';
 import { PaginationInput } from '../../common/dto/pagination.input.js';
@@ -79,14 +80,65 @@ const buildRepository = () => {
   };
 };
 
+// The transaction remove() opens: the soft delete lands on commit, like the real thing.
+const buildDataSource = (rows: Category[]) => {
+  const pendingDeletes: number[] = [];
+  const transaction = { committed: false, rolledBack: false };
+  const manager = {
+    softDelete: vi.fn(async (_entity: unknown, { id }: { id: number }) => {
+      pendingDeletes.push(id);
+    }),
+  };
+  const queryRunner = {
+    manager,
+    connect: vi.fn(async () => undefined),
+    startTransaction: vi.fn(async () => undefined),
+    commitTransaction: vi.fn(async () => {
+      for (const id of pendingDeletes.splice(0)) {
+        const row = rows.find((item) => item.id === id);
+        if (row) row.deletedAt = new Date();
+      }
+      transaction.committed = true;
+    }),
+    rollbackTransaction: vi.fn(async () => {
+      pendingDeletes.splice(0);
+      transaction.rolledBack = true;
+    }),
+    release: vi.fn(async () => undefined),
+  };
+  return { manager, transaction, dataSource: { createQueryRunner: () => queryRunner } };
+};
+
+const DISCARDED_SCAN_UUIDS = [uuidv4(), uuidv4()];
+
 describe('CategoriesService', () => {
   let service: CategoriesService;
   let store: ReturnType<typeof buildRepository>;
+  let database: ReturnType<typeof buildDataSource>;
+  // Whether the transaction had committed when each cleanup step ran.
+  const cleanupSteps: { step: string; committed: boolean }[] = [];
+  const dishScanCleanup = {
+    discardActiveScans: vi.fn(async () => {
+      cleanupSteps.push({ step: 'discard', committed: database.transaction.committed });
+      return DISCARDED_SCAN_UUIDS;
+    }),
+    deleteFilesOf: vi.fn(async () => {
+      cleanupSteps.push({ step: 'deleteFiles', committed: database.transaction.committed });
+    }),
+  };
 
   beforeEach(async () => {
+    vi.clearAllMocks();
+    cleanupSteps.length = 0;
     store = buildRepository();
+    database = buildDataSource(store.rows);
     const moduleRef = await Test.createTestingModule({
-      providers: [CategoriesService, { provide: getRepositoryToken(Category), useValue: store.repository }],
+      providers: [
+        CategoriesService,
+        { provide: getRepositoryToken(Category), useValue: store.repository },
+        { provide: getDataSourceToken(), useValue: database.dataSource },
+        { provide: DishScanCleanup, useValue: dishScanCleanup },
+      ],
     }).compile();
     service = moduleRef.get(CategoriesService);
   });
@@ -319,11 +371,36 @@ describe('CategoriesService', () => {
       await createIn(OWN_RESTAURANT_ID, 'Entradas', { slug: 'entradas' });
     });
 
+    it('discards the active scans of every dish of the category in the same transaction, files after the commit', async () => {
+      const { uuid } = await createIn(OWN_RESTAURANT_ID, 'Entradas');
+
+      await service.remove(OWN_RESTAURANT_ID, uuid as string);
+
+      expect(dishScanCleanup.discardActiveScans).toHaveBeenCalledWith(database.manager, { categoryId: store.rows[0].id });
+      expect(dishScanCleanup.deleteFilesOf).toHaveBeenCalledWith(DISCARDED_SCAN_UUIDS);
+      expect(cleanupSteps).toEqual([
+        { step: 'discard', committed: false },
+        { step: 'deleteFiles', committed: true },
+      ]);
+    });
+
+    it('keeps the category when discarding the scans fails', async () => {
+      const { uuid } = await createIn(OWN_RESTAURANT_ID, 'Entradas');
+      dishScanCleanup.discardActiveScans.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(service.remove(OWN_RESTAURANT_ID, uuid as string)).rejects.toThrow('db down');
+
+      expect(database.transaction.rolledBack).toBe(true);
+      expect(store.rows[0].deletedAt).toBeNull();
+      expect(dishScanCleanup.deleteFilesOf).not.toHaveBeenCalled();
+    });
+
     it('answers NotFound for a category of another restaurant', async () => {
       const { uuid } = await createIn(OTHER_RESTAURANT_ID, 'Ajena');
 
       await expect(service.remove(OWN_RESTAURANT_ID, uuid as string)).rejects.toThrow(NotFoundException);
       expect(store.rows[0].deletedAt).toBeNull();
+      expect(dishScanCleanup.discardActiveScans).not.toHaveBeenCalled();
     });
 
     it('answers NotFound for an unknown category', async () => {

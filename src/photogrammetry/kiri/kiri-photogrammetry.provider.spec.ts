@@ -147,6 +147,47 @@ describe('KiriPhotogrammetryProvider (mocked HTTP)', () => {
         false,
       );
     });
+
+    // The job may exist (and be charged) behind any of these: unconfirmed, never retried.
+    it.each([
+      ['HTTP 502 without a body code', () => kiriFailure(502)],
+      ['HTTP 500 without a body code', () => kiriFailure(500)],
+      ['HTTP 504 with an HTML page', () => new Response('<html>Gateway timeout</html>', { status: 504 })],
+      ['HTTP 503', () => kiriFailure(503)],
+      ['200 with an unreadable body', () => new Response('not json', { status: 200 })],
+      ['200 with ok: false and an unknown code', () => kiriFailure(200, 9999)],
+    ])(
+      'an upload answered %s is UPLOAD_UNCONFIRMED and not retryable',
+      async (_case, answer) => {
+        fetchMock.mockResolvedValue(answer());
+
+        const error = await captureError(provider.createJob(PHOTOS));
+
+        expect(error).toMatchObject({
+          retryable: false,
+          failureReason: DISH_SCAN_FAILURE_REASONS.UPLOAD_UNCONFIRMED,
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    // A known refusal keeps its reason, but is not retried either once the request was sent.
+    it.each([
+      ['429 (rate limit)', kiriFailure(429), DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE],
+      ['401 (bad key)', kiriFailure(401), DISH_SCAN_FAILURE_REASONS.PROVIDER_AUTH],
+      ['403 (no credits)', kiriFailure(403), DISH_SCAN_FAILURE_REASONS.NO_CREDITS],
+      ['400', kiriFailure(400), DISH_SCAN_FAILURE_REASONS.REJECTED_PHOTOS],
+      ['500 with code 2007 (too few photos)', kiriFailure(500, 2007), DISH_SCAN_FAILURE_REASONS.REJECTED_PHOTOS],
+    ])(
+      'an upload answered %s keeps its reason and is not retryable',
+      async (_case, response, failureReason) => {
+        fetchMock.mockResolvedValue(response);
+
+        const error = await captureError(provider.createJob(PHOTOS));
+
+        expect(error).toMatchObject({ retryable: false, failureReason });
+      },
+    );
   });
 
   describe('getJob', () => {

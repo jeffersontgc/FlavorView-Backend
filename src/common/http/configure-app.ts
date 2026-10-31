@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { AppConfig } from '../../config/app.config.js';
 import { serveLocalFiles } from '../../storage/serve-local-files.js';
+import { createClientIpResolver } from './client-info.js';
 
 /**
  * HTTP edge of the app, shared by main.ts and the e2e tests so they run the
@@ -13,6 +14,8 @@ export const configureApp = (app: NestExpressApplication, config: AppConfig): vo
   if (config.trustProxyHops !== undefined) {
     app.set('trust proxy', config.trustProxyHops);
   }
+  // First: every later step (rate limits, sessions) sees the end user's IP.
+  app.use(createClientIpResolver(config.internalSecret));
   // Security headers. GraphiQL loads its assets from a CDN, so the CSP is off
   // only while the playground is enabled (never in production).
   app.use(

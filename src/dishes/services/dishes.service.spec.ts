@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { DishScanCleanup } from '../../dish-scans/dish-scan-cleanup.service.js';
+import { DishScan } from '../../dish-scans/dish-scans.entity.js';
 import { FileStorage } from '../../storage/file-storage.js';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -42,13 +44,26 @@ const buildStore = () => {
   const withCategory = (dish: Dish) =>
     Object.assign(dish, { category: [MAIN_COURSES, GRILL].find((category) => category.id === dish.categoryId) });
 
+  // Soft deletes inside the transaction, applied on commit.
+  const pendingDeletes: number[] = [];
   const manager = {
     create: vi.fn((_entity: unknown, data: Partial<Dish>) => Object.assign(new Dish(), data)),
     save: vi.fn(async (dish: Dish) => {
+      if (dish.id) return dish;
       Object.assign(dish, { id: rows.length + pending.length + 1, deletedAt: null });
       pending.push(dish);
       return dish;
     }),
+    softDelete: vi.fn(async (_entity: unknown, { id }: { id: number }) => {
+      pendingDeletes.push(id);
+    }),
+    // The row-locked re-read of the optimistic concurrency check
+    findOne: vi.fn(async (_entity: unknown, { where }: { where: { id: number } }) => {
+      const row = visible().find((item) => item.id === where.id);
+      return row ? { id: row.id, updatedAt: row.updatedAt } : null;
+    }),
+    update: vi.fn(async () => ({ affected: 0 })),
+    exists: vi.fn(async () => false),
   };
   const queryRunner = {
     manager,
@@ -56,10 +71,15 @@ const buildStore = () => {
     startTransaction: vi.fn(async () => undefined),
     commitTransaction: vi.fn(async () => {
       rows.push(...pending.splice(0));
+      for (const id of pendingDeletes.splice(0)) {
+        const row = rows.find((item) => item.id === id);
+        if (row) row.deletedAt = new Date();
+      }
       transaction.committed = true;
     }),
     rollbackTransaction: vi.fn(async () => {
       pending.splice(0);
+      pendingDeletes.splice(0);
       transaction.rolledBack = true;
     }),
     release: vi.fn(async () => {
@@ -102,9 +122,22 @@ describe('DishesService', () => {
     }),
   };
   const optionsService = { createForDish: vi.fn(async () => ({})) };
+  const DISCARDED_SCAN_UUID = uuidv4();
+  // Whether the transaction had committed when each cleanup step ran.
+  const cleanupSteps: { step: string; committed: boolean }[] = [];
+  const dishScanCleanup = {
+    discardActiveScans: vi.fn(async () => {
+      cleanupSteps.push({ step: 'discard', committed: store.transaction.committed });
+      return [DISCARDED_SCAN_UUID];
+    }),
+    deleteFilesOf: vi.fn(async () => {
+      cleanupSteps.push({ step: 'deleteFiles', committed: store.transaction.committed });
+    }),
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    cleanupSteps.length = 0;
     store = buildStore();
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -114,6 +147,7 @@ describe('DishesService', () => {
         { provide: CategoriesService, useValue: categoriesService },
         { provide: DishOptionsService, useValue: optionsService },
         { provide: FileStorage, useValue: { isPublicUrl: (url: string) => url.startsWith('http://localhost:3000/files/') } },
+        { provide: DishScanCleanup, useValue: dishScanCleanup },
       ],
     }).compile();
     service = moduleRef.get(DishesService);
@@ -273,6 +307,89 @@ describe('DishesService', () => {
       await expect(service.remove(RESTAURANT_ID, uuid as string)).resolves.toEqual({ status: 'ok', uuid });
       expect(store.rows[0].deletedAt).toBeInstanceOf(Date);
       await expect(service.findByUuid(RESTAURANT_ID, uuid as string)).rejects.toThrow(NotFoundException);
+    });
+
+    it("discards the dish's active scans in the same transaction and deletes their files after the commit", async () => {
+      const { uuid } = await service.create(RESTAURANT_ID, dishInput());
+      store.transaction.committed = false;
+
+      await service.remove(RESTAURANT_ID, uuid as string);
+
+      expect(dishScanCleanup.discardActiveScans).toHaveBeenCalledWith(store.manager, { dishId: store.rows[0].id });
+      expect(dishScanCleanup.deleteFilesOf).toHaveBeenCalledWith([DISCARDED_SCAN_UUID]);
+      expect(cleanupSteps).toEqual([
+        { step: 'discard', committed: false },
+        { step: 'deleteFiles', committed: true },
+      ]);
+    });
+
+    it('keeps the dish when discarding its scans fails (rollback, no file deleted)', async () => {
+      const { uuid } = await service.create(RESTAURANT_ID, dishInput());
+      dishScanCleanup.discardActiveScans.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(service.remove(RESTAURANT_ID, uuid as string)).rejects.toThrow('db down');
+
+      expect(store.transaction.rolledBack).toBe(true);
+      expect(store.rows[0].deletedAt).toBeNull();
+      expect(dishScanCleanup.deleteFilesOf).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('applied model and optimistic concurrency', () => {
+    const APPLIED_GLB = 'http://localhost:3000/files/scans/abc/model.glb';
+    const APPLIED_USDZ = 'http://localhost:3000/files/scans/abc/model.usdz';
+    const SAVED_AT = new Date('2026-10-31T10:00:00.000Z');
+
+    const givenDishWithModel = async (): Promise<string> => {
+      const { uuid } = await service.create(
+        RESTAURANT_ID,
+        dishInput({ modelGlbUrl: APPLIED_GLB, modelUsdzUrl: APPLIED_USDZ }),
+      );
+      store.rows[0].updatedAt = SAVED_AT;
+      return uuid as string;
+    };
+
+    it('update without model fields keeps the applied model and the slot', async () => {
+      const uuid = await givenDishWithModel();
+
+      await service.update(RESTAURANT_ID, uuid, { price: 99 });
+
+      expect(store.rows[0]).toMatchObject({ price: 99, modelGlbUrl: APPLIED_GLB, modelUsdzUrl: APPLIED_USDZ });
+      // Neither the applied scan nor the slot was touched
+      expect(store.manager.update).not.toHaveBeenCalledWith(DishScan, expect.anything(), expect.anything());
+      expect(store.manager.update).not.toHaveBeenCalledWith(Dish, expect.anything(), { arSlotConsumedAt: null });
+    });
+
+    it('refuses an edit started before the dish last changed, and changes nothing', async () => {
+      const uuid = await givenDishWithModel();
+      const staleVersion = new Date(SAVED_AT.getTime() - 1);
+
+      await expect(
+        service.update(RESTAURANT_ID, uuid, {
+          price: 99,
+          modelGlbUrl: null,
+          expectedUpdatedAt: staleVersion,
+        } as unknown as UpdateDishInput),
+      ).rejects.toThrow(new ConflictException(DISH_MESSAGES.CHANGED_SINCE_READ));
+      expect(store.rows[0]).toMatchObject({ price: 450, modelGlbUrl: APPLIED_GLB });
+    });
+
+    it('refuses it too when the dish changed between the read and the row lock', async () => {
+      const uuid = await givenDishWithModel();
+      store.manager.findOne.mockResolvedValueOnce({ id: store.rows[0].id, updatedAt: new Date(SAVED_AT.getTime() + 5) });
+
+      await expect(service.update(RESTAURANT_ID, uuid, { price: 99, expectedUpdatedAt: SAVED_AT })).rejects.toThrow(
+        new ConflictException(DISH_MESSAGES.CHANGED_SINCE_READ),
+      );
+      expect(store.transaction.rolledBack).toBe(true);
+    });
+
+    it('saves an edit started from the current version', async () => {
+      const uuid = await givenDishWithModel();
+
+      await service.update(RESTAURANT_ID, uuid, { price: 99, expectedUpdatedAt: SAVED_AT });
+
+      expect(store.rows[0]).toMatchObject({ price: 99, modelGlbUrl: APPLIED_GLB });
     });
   });
 

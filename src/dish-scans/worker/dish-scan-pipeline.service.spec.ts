@@ -161,6 +161,30 @@ const buildQueue = () => {
         return isFailed;
       },
     ),
+    markDiscarded: vi.fn(
+      async (
+        scanId: number,
+        fromStatus: DishScanStatus,
+        failureReason: string,
+      ) => {
+        const isDiscarded = update(
+          scanId,
+          { status: fromStatus },
+          {
+            ...released,
+            status: DishScanStatus.DISCARDED,
+            photosCount: 0,
+            failureReason,
+          },
+        );
+        if (isDiscarded) photoIndexes.delete(scanId);
+        return isDiscarded;
+      },
+    ),
+    isDiscarded: vi.fn(
+      async (scanId: number) =>
+        scans.get(scanId)?.status === DishScanStatus.DISCARDED,
+    ),
   };
   return { queue, scans, photoIndexes, aliveDishIds };
 };
@@ -451,12 +475,12 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
     expect(createJob).toHaveBeenCalledTimes(1);
   });
 
-  it('retries a retryable provider error on create (rate limit) and fails a final one (no credits)', async () => {
+  it('retries a create the provider marks retryable (the connection never opened) and fails a final one (no credits)', async () => {
     const createJob = vi.spyOn(provider, 'createJob');
     createJob
       .mockRejectedValueOnce(
         new PhotogrammetryError(
-          '429',
+          'ECONNREFUSED',
           true,
           DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE,
         ),
@@ -562,19 +586,95 @@ describe('DishScanPipeline (fake provider, mocked time)', () => {
     expect(createJob).not.toHaveBeenCalled();
   });
 
-  it('fails the scan of a deleted dish without calling the provider', async () => {
-    const createJob = vi.spyOn(provider, 'createJob');
-    queueState.aliveDishIds.clear();
+  it.each([
+    [
+      'an upload answered 502 (unconfirmed)',
+      DISH_SCAN_FAILURE_REASONS.UPLOAD_UNCONFIRMED,
+    ],
+    ['a 429 on the upload', DISH_SCAN_FAILURE_REASONS.PROVIDER_UNAVAILABLE],
+  ])(
+    'never sends the photos twice: %s fails the scan at once with one job request',
+    async (_case, failureReason) => {
+      const createJob = vi
+        .spyOn(provider, 'createJob')
+        .mockRejectedValue(new PhotogrammetryError('sent', false, failureReason));
+      const scan = givenQueuedScan();
+
+      const failed = await runToEnd(scan);
+
+      expect(failed).toMatchObject({
+        status: DishScanStatus.FAILED,
+        failureReason,
+      });
+      expect(createJob).toHaveBeenCalledTimes(1);
+      expect(queueState.queue.scheduleRetry).not.toHaveBeenCalled();
+    },
+  );
+
+  it('fails an unexpected (unclassified) upload error as unconfirmed, without a retry', async () => {
+    const createJob = vi
+      .spyOn(provider, 'createJob')
+      .mockRejectedValue(new TypeError('socket hang up'));
     const scan = givenQueuedScan();
+
+    const failed = await runToEnd(scan);
+
+    expect(failed).toMatchObject({
+      status: DishScanStatus.FAILED,
+      failureReason: DISH_SCAN_FAILURE_REASONS.UPLOAD_UNCONFIRMED,
+    });
+    expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    DishScanStatus.QUEUED,
+    DishScanStatus.PROCESSING,
+    DishScanStatus.OPTIMIZING,
+  ])(
+    'discards a %s scan whose dish (or category) was deleted, without calling the provider',
+    async (status) => {
+      const createJob = vi.spyOn(provider, 'createJob');
+      const getJob = vi.spyOn(provider, 'getJob');
+      const downloadModel = vi.spyOn(provider, 'downloadModel');
+      queueState.aliveDishIds.clear();
+      const scan = givenQueuedScan({
+        status,
+        providerJobId: status === DishScanStatus.QUEUED ? null : 'job-1',
+      });
+
+      await runIfDue(scan);
+
+      expect(scanOf(scan)).toMatchObject({
+        status: DishScanStatus.DISCARDED,
+        failureReason: DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
+      });
+      expect(createJob).not.toHaveBeenCalled();
+      expect(getJob).not.toHaveBeenCalled();
+      expect(downloadModel).not.toHaveBeenCalled();
+      expect(photoFilesOf(scan)).toEqual([]);
+    },
+  );
+
+  it('never applies a scan discarded while its model was being built, and deletes the stored model', async () => {
+    const scan = givenQueuedScan({
+      status: DishScanStatus.OPTIMIZING,
+      providerJobId: `fake-${START.getTime()}-job`,
+    });
+    // The owner deletes the dish while the optimizer runs
+    optimizer.optimize.mockImplementationOnce(async () => {
+      scanOf(scan).status = DishScanStatus.DISCARDED;
+      return OPTIMIZED_GLB;
+    });
 
     await runIfDue(scan);
 
-    expect(scanOf(scan)).toMatchObject({
-      status: DishScanStatus.FAILED,
-      failureReason: DISH_SCAN_FAILURE_REASONS.DISH_DELETED,
-    });
-    expect(createJob).not.toHaveBeenCalled();
-    expect(photoFilesOf(scan)).toEqual([]);
+    expect(scanOf(scan).status).toBe(DishScanStatus.DISCARDED);
+    expect(scanOf(scan).glbKey ?? null).toBeNull();
+    expect(
+      [...storageState.files.keys()].filter((key) =>
+        key.startsWith(`scans/${scan.uuid}/`),
+      ),
+    ).toEqual([]);
   });
 
   it('leaves a scan another worker already moved on untouched (stale claim)', async () => {
