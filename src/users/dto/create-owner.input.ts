@@ -21,9 +21,8 @@ const normalizeEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 /**
- * The owner account of a restaurant. The restaurant is not part of the input:
- * it is the one being created (createRestaurant) or the one named by the
- * operation (createRestaurantOwner).
+ * The single owner account of a restaurant, created together with it
+ * (createRestaurant), so the restaurant is not part of the input.
  */
 @InputType()
 export class CreateOwnerInput {

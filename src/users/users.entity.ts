@@ -7,6 +7,7 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
   type Relation,
@@ -16,7 +17,6 @@ import { Role } from '../roles/roles.entity.js';
 import { COLUMN_LENGTH } from '../utils/constants.js';
 
 @Entity({ name: 'users' })
-@Index('IDX_users_restaurant_id', ['restaurantId'])
 @Index('IDX_users_role_id', ['roleId'])
 // Partial: a soft-deleted user frees its email.
 @Index('UQ_users_email', ['email'], {
@@ -37,8 +37,13 @@ export class User {
   @Column({ name: 'restaurant_id', type: 'integer', nullable: true })
   restaurantId: number | null;
 
-  // RESTRICT: removing a restaurant must not silently delete its users.
-  @ManyToOne(() => Restaurant, { nullable: true, onDelete: 'RESTRICT' })
+  // A restaurant has exactly one owner: OneToOne makes restaurant_id unique
+  // (root users, with NULL, never collide). RESTRICT: removing a restaurant
+  // must not silently delete its owner.
+  @OneToOne(() => Restaurant, (restaurant) => restaurant.owner, {
+    nullable: true,
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({
     name: 'restaurant_id',
     foreignKeyConstraintName: 'FK_users_restaurant_id',

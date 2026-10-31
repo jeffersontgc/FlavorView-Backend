@@ -7,3 +7,11 @@ export enum Currency {
 }
 
 registerEnumType(Currency, { name: 'Currency' });
+
+// `restaurants.status`: follows its owner, inactive while the owner is deactivated.
+export enum RestaurantStatus {
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+}
+
+registerEnumType(RestaurantStatus, { name: 'RestaurantStatus' });

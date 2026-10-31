@@ -115,8 +115,10 @@ export const PASSWORD_POLICY = {
 } as const;
 
 export const USER_MESSAGES = {
+  NOT_FOUND: 'User not found',
   EMAIL_TAKEN: 'Email already in use',
   ROLE_NOT_SEEDED: 'Role "owner" not found: run the seeders',
+  ONLY_OWNERS: 'Only owner accounts can be deactivated or activated',
 } as const;
 
 /**

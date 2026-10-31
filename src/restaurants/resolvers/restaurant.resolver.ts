@@ -5,7 +5,6 @@ import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
-import { CreateOwnerInput } from '../../users/dto/create-owner.input.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
@@ -46,15 +45,25 @@ export class RestaurantResolver {
     return this.restaurantService.create(args);
   }
 
-  // An additional owner for an existing restaurant; returns the new user's uuid.
+  // Deactivates an owner (uuid of the user): it can no longer sign in and its
+  // restaurant becomes inactive.
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
-  createRestaurantOwner(
-    @Args('restaurantUuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
-    restaurantUuid: string,
-    @Args('args') args: CreateOwnerInput,
+  deactivateOwner(
+    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    uuid: string,
   ): Promise<SuccessReponse> {
-    return this.restaurantService.addOwner(restaurantUuid, args);
+    return this.restaurantService.setOwnerActive(uuid, false);
+  }
+
+  // Reactivates an owner and its restaurant.
+  @Roles(Role.ROOT)
+  @Mutation(() => SuccessReponse)
+  activateOwner(
+    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    uuid: string,
+  ): Promise<SuccessReponse> {
+    return this.restaurantService.setOwnerActive(uuid, true);
   }
 
   @Roles(Role.ROOT)

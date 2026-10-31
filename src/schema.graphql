@@ -111,8 +111,9 @@ type DishOptionItem {
 }
 
 type Mutation {
+  activateOwner(uuid: String!): SuccessReponse!
   createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
-  createRestaurantOwner(args: CreateOwnerInput!, restaurantUuid: String!): SuccessReponse!
+  deactivateOwner(uuid: String!): SuccessReponse!
   refreshSession: AuthSessionResponse!
   removeRestaurant(uuid: String!): SuccessReponse!
   signIn(args: SignInInput!): AuthSessionResponse!
@@ -141,11 +142,18 @@ type Restaurant {
   isActive: Boolean!
   logoUrl: String
   name: String!
+  owner: User
   phone: String
   slug: String!
+  status: RestaurantStatus!
   supportedCurrencies: [Currency!]!
   updatedAt: DateTime!
   uuid: String!
+}
+
+enum RestaurantStatus {
+  ACTIVE
+  INACTIVE
 }
 
 type Role {

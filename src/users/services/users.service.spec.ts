@@ -1,9 +1,14 @@
-import { ConflictException, InternalServerErrorException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
 import type { EntityManager } from 'typeorm';
-import { validate as isUuid } from 'uuid';
+import { validate as isUuid, v4 as uuidv4 } from 'uuid';
 import { RolesService } from '../../roles/services/roles.service.js';
 import { USER_MESSAGES } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
@@ -25,6 +30,12 @@ const buildUsersRepository = (storedUsers: User[]) => ({
   exists: vi.fn(async ({ where }: { where: { email: string } }) =>
     storedUsers.some((user) => user.email === where.email),
   ),
+  findOne: vi.fn(async ({ where }: { where: { uuid: string } }) =>
+    storedUsers.find((user) => user.uuid === where.uuid) ?? null,
+  ),
+  update: vi.fn(async ({ id }: { id: number }, data: Partial<User>) => {
+    Object.assign(storedUsers.find((user) => user.id === id) ?? {}, data);
+  }),
   create: vi.fn((data: Partial<User>) => Object.assign(new User(), data)),
   save: vi.fn(async (user: User) => {
     storedUsers.push(Object.assign(user, { id: storedUsers.length + 1 }));
@@ -32,7 +43,7 @@ const buildUsersRepository = (storedUsers: User[]) => ({
   }),
 });
 
-describe('UsersService.createOwner', () => {
+describe('UsersService', () => {
   let usersService: UsersService;
   let storedUsers: User[];
   let defaultManager: EntityManager;
@@ -98,5 +109,47 @@ describe('UsersService.createOwner', () => {
     await expect(usersService.createOwner(ownerInput, { id: RESTAURANT_ID })).rejects.toThrow(
       new InternalServerErrorException(USER_MESSAGES.ROLE_NOT_SEEDED),
     );
+  });
+
+  describe('setOwnerActive', () => {
+    const givenUser = (role: Role, isActive = true): User => {
+      const user = Object.assign(new User(), {
+        id: storedUsers.length + 1,
+        uuid: uuidv4(),
+        isActive,
+        restaurantId: role === Role.OWNER ? RESTAURANT_ID : null,
+        role: { id: role === Role.OWNER ? OWNER_ROLE_ID : 1, value: role },
+      });
+      storedUsers.push(user);
+      return user;
+    };
+
+    it('deactivates and reactivates an owner', async () => {
+      const owner = givenUser(Role.OWNER);
+
+      await expect(usersService.setOwnerActive(owner.uuid, false)).resolves.toMatchObject({
+        isActive: false,
+        restaurantId: RESTAURANT_ID,
+      });
+      expect(storedUsers[0].isActive).toBe(false);
+
+      await usersService.setOwnerActive(owner.uuid, true);
+      expect(storedUsers[0].isActive).toBe(true);
+    });
+
+    it('refuses root accounts', async () => {
+      const root = givenUser(Role.ROOT);
+
+      await expect(usersService.setOwnerActive(root.uuid, false)).rejects.toThrow(
+        new BadRequestException(USER_MESSAGES.ONLY_OWNERS),
+      );
+      expect(storedUsers[0].isActive).toBe(true);
+    });
+
+    it('throws NotFound for an unknown user', async () => {
+      await expect(usersService.setOwnerActive(uuidv4(), false)).rejects.toThrow(
+        new NotFoundException(USER_MESSAGES.NOT_FOUND),
+      );
+    });
   });
 });

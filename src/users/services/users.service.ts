@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
@@ -76,5 +78,30 @@ export class UsersService {
       passwordHash: await bcrypt.hash(args.password, PASSWORD_HASH_ROUNDS),
     });
     return userRepository.save(owner);
+  }
+
+  /**
+   * Deactivates (or reactivates) an owner account. A deactivated user cannot
+   * sign in, and its open sessions stop working on the next request
+   * (AuthService re-reads `is_active` every time). Root accounts are refused:
+   * the console must never lock itself out. Idempotent.
+   */
+  async setOwnerActive(
+    uuid: string,
+    isActive: boolean,
+    manager: EntityManager = this.userRepository.manager,
+  ): Promise<User> {
+    const userRepository = manager.getRepository(User);
+    const user = await userRepository.findOne({ where: { uuid }, relations: { role: true } });
+    if (!user) throw new NotFoundException(USER_MESSAGES.NOT_FOUND);
+    if (user.role?.value !== Role.OWNER) {
+      throw new BadRequestException(USER_MESSAGES.ONLY_OWNERS);
+    }
+
+    if (user.isActive !== isActive) {
+      await userRepository.update({ id: user.id }, { isActive });
+      user.isActive = isActive;
+    }
+    return user;
   }
 }

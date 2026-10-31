@@ -9,7 +9,7 @@ import {
   SLUG_SUFFIX_LENGTH,
   USER_MESSAGES,
 } from '../../utils/constants.js';
-import { Currency } from '../../utils/enums/restaurants.js';
+import { Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from './restaurant.service.js';
@@ -51,12 +51,21 @@ const buildRepository = () => {
     return restaurant;
   };
 
-  // Query runner of the create transaction: its writes only reach `rows` on
-  // commit and are discarded on rollback, like a real transaction.
-  const transaction = { pending: [] as Restaurant[], committed: false, rolledBack: false, released: false };
+  // Query runner of the transactions: its writes only reach `rows` on commit
+  // and are discarded on rollback, like a real transaction.
+  const transaction = {
+    pending: [] as Restaurant[],
+    pendingUpdates: [] as Array<() => void>,
+    committed: false,
+    rolledBack: false,
+    released: false,
+  };
   const manager = {
     create: vi.fn((_entity: unknown, data: Partial<Restaurant>) => Object.assign(new Restaurant(), data)),
     save: vi.fn(async (restaurant: Restaurant) => insert(restaurant, transaction.pending)),
+    update: vi.fn(async (_entity: unknown, { id }: { id: number }, data: Partial<Restaurant>) => {
+      transaction.pendingUpdates.push(() => Object.assign(rows.find((row) => row.id === id) ?? {}, data));
+    }),
   };
   const queryRunner = {
     manager,
@@ -64,10 +73,12 @@ const buildRepository = () => {
     startTransaction: vi.fn(async () => undefined),
     commitTransaction: vi.fn(async () => {
       rows.push(...transaction.pending.splice(0));
+      for (const apply of transaction.pendingUpdates.splice(0)) apply();
       transaction.committed = true;
     }),
     rollbackTransaction: vi.fn(async () => {
       transaction.pending.splice(0);
+      transaction.pendingUpdates.splice(0);
       transaction.rolledBack = true;
     }),
     release: vi.fn(async () => {
@@ -103,6 +114,17 @@ describe('RestaurantService', () => {
   let store: ReturnType<typeof buildRepository>;
   const usersService = {
     createOwner: vi.fn(async () => ({ uuid: uuidv4() })),
+    setOwnerActive: vi.fn(),
+  };
+
+  // Restaurant created through the service plus the owner the users mock answers with.
+  const givenRestaurantWithOwner = async () => {
+    await service.create(baseInput);
+    const [restaurant] = store.rows;
+    const owner = { uuid: uuidv4(), restaurantId: restaurant.id };
+    usersService.setOwnerActive.mockImplementation(async () => owner);
+    store.transaction.committed = false;
+    return { restaurant, owner };
   };
 
   beforeEach(async () => {
@@ -125,7 +147,8 @@ describe('RestaurantService', () => {
 
       expect(store.rows).toHaveLength(1);
       expect(store.rows[0]).toMatchObject({ uuid });
-      expect(store.rows[0]).not.toHaveProperty('owner');
+      // The owner input is not copied into the restaurant row (the relation stays unset).
+      expect(store.rows[0].owner).toBeUndefined();
       expect(usersService.createOwner).toHaveBeenCalledWith(ownerInput, store.rows[0], store.manager);
       expect(store.transaction).toMatchObject({ committed: true, rolledBack: false, released: true });
     });
@@ -142,22 +165,39 @@ describe('RestaurantService', () => {
     });
   });
 
-  describe('addOwner', () => {
-    it('creates an owner for an existing restaurant and returns its uuid', async () => {
-      const { uuid } = await service.create(baseInput);
-      const ownerUuid = uuidv4();
-      usersService.createOwner.mockResolvedValueOnce({ uuid: ownerUuid });
+  describe('setOwnerActive (transaction)', () => {
+    it('deactivating the owner makes its restaurant inactive', async () => {
+      const { restaurant, owner } = await givenRestaurantWithOwner();
 
-      await expect(service.addOwner(uuid as string, ownerInput)).resolves.toEqual({
+      await expect(service.setOwnerActive(owner.uuid, false)).resolves.toEqual({
         status: 'ok',
-        uuid: ownerUuid,
+        uuid: owner.uuid,
       });
-      expect(usersService.createOwner).toHaveBeenCalledWith(ownerInput, store.rows[0]);
+
+      expect(usersService.setOwnerActive).toHaveBeenCalledWith(owner.uuid, false, store.manager);
+      expect(restaurant.status).toBe(RestaurantStatus.INACTIVE);
+      expect(store.transaction).toMatchObject({ committed: true, released: true });
     });
 
-    it('throws NotFound for an unknown restaurant', async () => {
-      await expect(service.addOwner(uuidv4(), ownerInput)).rejects.toThrow(NotFoundException);
-      expect(usersService.createOwner).not.toHaveBeenCalled();
+    it('reactivating the owner makes its restaurant active again', async () => {
+      const { restaurant, owner } = await givenRestaurantWithOwner();
+      await service.setOwnerActive(owner.uuid, false);
+
+      await service.setOwnerActive(owner.uuid, true);
+
+      expect(restaurant.status).toBe(RestaurantStatus.ACTIVE);
+    });
+
+    it('rolls back and leaves the restaurant untouched when the user cannot be changed', async () => {
+      const { restaurant } = await givenRestaurantWithOwner();
+      usersService.setOwnerActive.mockRejectedValueOnce(new BadRequestException(USER_MESSAGES.ONLY_OWNERS));
+
+      await expect(service.setOwnerActive(uuidv4(), false)).rejects.toThrow(
+        new BadRequestException(USER_MESSAGES.ONLY_OWNERS),
+      );
+
+      expect(restaurant.status).not.toBe(RestaurantStatus.INACTIVE);
+      expect(store.transaction).toMatchObject({ committed: false, rolledBack: true, released: true });
     });
   });
 

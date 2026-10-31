@@ -45,7 +45,8 @@ describe('RestaurantResolver', () => {
 
     expect(rolesOf('restaurant')).toEqual([Role.ROOT]);
     expect(rolesOf('createRestaurant')).toEqual([Role.ROOT]);
-    expect(rolesOf('createRestaurantOwner')).toEqual([Role.ROOT]);
+    expect(rolesOf('deactivateOwner')).toEqual([Role.ROOT]);
+    expect(rolesOf('activateOwner')).toEqual([Role.ROOT]);
     expect(rolesOf('updateRestaurant')).toEqual([Role.ROOT]);
     expect(rolesOf('removeRestaurant')).toEqual([Role.ROOT]);
     expect(rolesOf('myRestaurant')).toEqual([Role.OWNER]);

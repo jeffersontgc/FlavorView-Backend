@@ -21,15 +21,15 @@ export class CreateUsers1793425202000 implements MigrationInterface {
         "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "deleted_at" TIMESTAMP WITH TIME ZONE,
         CONSTRAINT "UQ_951b8f1dfc94ac1d0301a14b7e1" UNIQUE ("uuid"),
+        -- OneToOne users.restaurant: one owner per restaurant (root users,
+        -- with NULL, never collide).
+        CONSTRAINT "REL_a2db2210c81ee6fb1c11843e18" UNIQUE ("restaurant_id"),
         CONSTRAINT "PK_users" PRIMARY KEY ("id")
       )
     `);
     await queryRunner.query(`
       CREATE UNIQUE INDEX "UQ_users_email" ON "users" ("email")
       WHERE "deleted_at" IS NULL
-    `);
-    await queryRunner.query(`
-      CREATE INDEX "IDX_users_restaurant_id" ON "users" ("restaurant_id")
     `);
     await queryRunner.query(`
       CREATE INDEX "IDX_users_role_id" ON "users" ("role_id")

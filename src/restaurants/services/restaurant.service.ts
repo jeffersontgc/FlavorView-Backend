@@ -7,14 +7,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import type { CreateOwnerInput } from '../../users/dto/create-owner.input.js';
 import { UsersService } from '../../users/services/users.service.js';
 import {
   COLUMN_LENGTH,
   RESTAURANT_MESSAGES,
   SLUG_SUFFIX_LENGTH,
 } from '../../utils/constants.js';
-import type { Currency } from '../../utils/enums/restaurants.js';
+import { type Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { createSlug } from '../../utils/utils.js';
@@ -88,15 +87,42 @@ export class RestaurantService {
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 
-  // Another owner for an existing restaurant. Returns the new user's uuid.
-  async addOwner(restaurantUuid: string, args: CreateOwnerInput): Promise<SuccessReponse> {
-    const restaurant = await this.findByUuid(restaurantUuid);
-    const owner = await this.usersService.createOwner(args, restaurant);
-    return { status: RESPONSE_STATUS.OK, uuid: owner.uuid };
+  /**
+   * Deactivates (or reactivates) a restaurant's owner and, in the same
+   * transaction, its restaurant: a restaurant has exactly one owner, so it is
+   * inactive exactly while that owner is. Returns the owner's uuid.
+   */
+  async setOwnerActive(ownerUuid: string, isActive: boolean): Promise<SuccessReponse> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const owner = await this.usersService.setOwnerActive(ownerUuid, isActive, queryRunner.manager);
+      if (owner.restaurantId !== null) {
+        await queryRunner.manager.update(
+          Restaurant,
+          { id: owner.restaurantId },
+          { status: isActive ? RestaurantStatus.ACTIVE : RestaurantStatus.INACTIVE },
+        );
+      }
+
+      await queryRunner.commitTransaction();
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+
+    return { status: RESPONSE_STATUS.OK, uuid: ownerUuid };
   }
 
   async findByUuid(uuid: string): Promise<Restaurant> {
-    const restaurant = await this.restaurantRepo.findOne({ where: { uuid } });
+    const restaurant = await this.restaurantRepo.findOne({
+      where: { uuid },
+      relations: { owner: true },
+    });
     if (!restaurant) throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
     return restaurant;
   }

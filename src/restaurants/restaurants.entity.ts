@@ -6,16 +6,18 @@ import {
   Entity,
   Index,
   OneToMany,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
   type Relation,
 } from 'typeorm';
 import { Category } from '../categories/categories.entity.js';
+import { User } from '../users/users.entity.js';
 import {
   COLUMN_LENGTH,
   EXCHANGE_RATE_COLUMN,
 } from '../utils/constants.js';
-import { Currency } from '../utils/enums/restaurants.js';
+import { Currency, RestaurantStatus } from '../utils/enums/restaurants.js';
 import { decimalTransformer } from '../utils/transformers.js';
 
 @Entity({ name: 'restaurants' })
@@ -96,6 +98,20 @@ export class Restaurant {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   @Field(() => Boolean)
   isActive: boolean;
+
+  // Inactive while its owner is deactivated (set by the owner deactivation).
+  @Column({
+    type: 'enum',
+    enum: RestaurantStatus,
+    default: RestaurantStatus.ACTIVE,
+  })
+  @Field(() => RestaurantStatus)
+  status: RestaurantStatus;
+
+  // Inverse side: the foreign key (users.restaurant_id) lives on the user.
+  @OneToOne(() => User, (user) => user.restaurant)
+  @Field(() => User, { nullable: true })
+  owner?: Relation<User>;
 
   @OneToMany(() => Category, (category) => category.restaurant)
   @Field(() => [Category], { nullable: true })

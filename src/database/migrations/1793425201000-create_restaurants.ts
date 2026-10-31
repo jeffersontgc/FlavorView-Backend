@@ -5,6 +5,9 @@ export class CreateRestaurants1793425201000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
+      CREATE TYPE "public"."restaurants_status_enum" AS ENUM('active', 'inactive')
+    `);
+    await queryRunner.query(`
       CREATE TABLE "restaurants" (
         "id" SERIAL NOT NULL,
         "uuid" uuid NOT NULL,
@@ -20,6 +23,7 @@ export class CreateRestaurants1793425201000 implements MigrationInterface {
         "supported_currencies" character varying(3) array NOT NULL,
         "exchange_rate" numeric(12, 4) NOT NULL,
         "is_active" boolean NOT NULL DEFAULT true,
+        "status" "public"."restaurants_status_enum" NOT NULL DEFAULT 'active',
         "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "deleted_at" TIMESTAMP WITH TIME ZONE,
@@ -35,5 +39,6 @@ export class CreateRestaurants1793425201000 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP TABLE "restaurants"`);
+    await queryRunner.query(`DROP TYPE "public"."restaurants_status_enum"`);
   }
 }
