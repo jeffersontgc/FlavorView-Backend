@@ -36,6 +36,66 @@ input CreateCategoryInput {
   sortOrder: Int
 }
 
+input CreateDishInput {
+  """Category of the owner restaurant the dish goes in"""
+  categoryUuid: String!
+  description: String
+
+  """2D photo"""
+  imageUrl: String
+
+  """false marks it as sold out (true when omitted)"""
+  isAvailable: Boolean
+
+  """.glb model (Android and web viewer)"""
+  modelGlbUrl: String
+
+  """.usdz model (iOS AR Quick Look)"""
+  modelUsdzUrl: String
+  name: String!
+
+  """Options (with their items) created together with the dish"""
+  options: [CreateDishOptionInput!]
+
+  """Base price, in the restaurant main currency"""
+  price: Float!
+
+  """Unique within the category; generated from the name when omitted"""
+  slug: String
+
+  """After the last dish of the category when omitted"""
+  sortOrder: Int
+}
+
+input CreateDishOptionInput {
+  """false when omitted"""
+  isRequired: Boolean
+
+  """Choices created together with the option"""
+  items: [CreateDishOptionItemInput!]
+
+  """1 when omitted"""
+  maxSelections: Int
+
+  """0 when omitted (1 when the option is required)"""
+  minSelections: Int
+  name: String!
+
+  """After the last option when omitted"""
+  sortOrder: Int
+}
+
+input CreateDishOptionItemInput {
+  """
+  Added to the dish price when chosen, in the main currency (0 when omitted)
+  """
+  additionalPrice: Float
+  name: String!
+
+  """After the last item when omitted"""
+  sortOrder: Int
+}
+
 input CreateOwnerInput {
   email: String!
   firstName: String!
@@ -124,17 +184,31 @@ type DishOptionItem {
   uuid: String!
 }
 
+input DishesFilterInput {
+  """Only the dishes of this category"""
+  categoryUuid: String
+}
+
 type Mutation {
   activateOwner(uuid: String!): SuccessReponse!
   createCategory(args: CreateCategoryInput!): SuccessReponse!
+  createDish(args: CreateDishInput!): SuccessReponse!
+  createDishOption(args: CreateDishOptionInput!, dishUuid: String!): SuccessReponse!
+  createDishOptionItem(args: CreateDishOptionItemInput!, optionUuid: String!): SuccessReponse!
   createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
   deactivateOwner(uuid: String!): SuccessReponse!
   refreshSession: AuthSessionResponse!
   removeCategory(uuid: String!): SuccessReponse!
+  removeDish(uuid: String!): SuccessReponse!
+  removeDishOption(uuid: String!): SuccessReponse!
+  removeDishOptionItem(uuid: String!): SuccessReponse!
   removeRestaurant(uuid: String!): SuccessReponse!
   signIn(args: SignInInput!): AuthSessionResponse!
   signOut: SuccessReponse!
   updateCategory(args: UpdateCategoryInput!, uuid: String!): SuccessReponse!
+  updateDish(args: UpdateDishInput!, uuid: String!): SuccessReponse!
+  updateDishOption(args: UpdateDishOptionInput!, uuid: String!): SuccessReponse!
+  updateDishOptionItem(args: UpdateDishOptionItemInput!, uuid: String!): SuccessReponse!
   updateMyRestaurant(args: UpdateMyRestaurantInput!): SuccessReponse!
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
@@ -149,6 +223,11 @@ type PageInfo {
 
 type PaginatedCategories {
   items: [Category!]!
+  pageInfo: PageInfo!
+}
+
+type PaginatedDishes {
+  items: [Dish!]!
   pageInfo: PageInfo!
 }
 
@@ -180,14 +259,56 @@ type PublicMenu {
 
 type PublicMenuCategory {
   description: String
+
+  """Dishes in menu order, sold-out ones included"""
+  dishes: [PublicMenuDish!]!
   name: String!
   slug: String!
+  uuid: String!
+}
+
+type PublicMenuDish {
+  description: String
+  imageUrl: String
+
+  """false: shown as sold out"""
+  isAvailable: Boolean!
+
+  """.glb model (Android and web viewer)"""
+  modelGlbUrl: String
+
+  """.usdz model (iOS AR Quick Look)"""
+  modelUsdzUrl: String
+  name: String!
+  options: [PublicMenuDishOption!]!
+
+  """In the main currency; convert with exchangeRate"""
+  price: Float!
+  slug: String!
+  uuid: String!
+}
+
+type PublicMenuDishOption {
+  isRequired: Boolean!
+  items: [PublicMenuDishOptionItem!]!
+  maxSelections: Int!
+  minSelections: Int!
+  name: String!
+  uuid: String!
+}
+
+type PublicMenuDishOptionItem {
+  """Added to the dish price, in the main currency"""
+  additionalPrice: Float!
+  name: String!
   uuid: String!
 }
 
 type Query {
   me: User!
   myCategories(pagination: PaginationInput): PaginatedCategories!
+  myDish(uuid: String!): Dish!
+  myDishes(filter: DishesFilterInput, pagination: PaginationInput): PaginatedDishes!
   myRestaurant: Restaurant!
   ping: String!
   publicMenu(slug: String!): PublicMenu!
@@ -258,6 +379,60 @@ input UpdateCategoryInput {
   slug: String
 
   """Position on the menu; after the last category when omitted"""
+  sortOrder: Int
+}
+
+input UpdateDishInput {
+  """Category of the owner restaurant the dish goes in"""
+  categoryUuid: String
+  description: String
+
+  """2D photo"""
+  imageUrl: String
+
+  """false marks it as sold out (true when omitted)"""
+  isAvailable: Boolean
+
+  """.glb model (Android and web viewer)"""
+  modelGlbUrl: String
+
+  """.usdz model (iOS AR Quick Look)"""
+  modelUsdzUrl: String
+  name: String
+
+  """Base price, in the restaurant main currency"""
+  price: Float
+
+  """Unique within the category; generated from the name when omitted"""
+  slug: String
+
+  """After the last dish of the category when omitted"""
+  sortOrder: Int
+}
+
+input UpdateDishOptionInput {
+  """false when omitted"""
+  isRequired: Boolean
+
+  """1 when omitted"""
+  maxSelections: Int
+
+  """0 when omitted (1 when the option is required)"""
+  minSelections: Int
+  name: String
+
+  """After the last option when omitted"""
+  sortOrder: Int
+}
+
+input UpdateDishOptionItemInput {
+  """
+  Added to the dish price when chosen, in the main currency (0 when omitted)
+  """
+  additionalPrice: Float
+  name: String
+
+  """After the last item when omitted"""
   sortOrder: Int
 }
 

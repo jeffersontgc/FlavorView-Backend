@@ -1,4 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
+import { FIRST_SORT_ORDER } from './constants.js';
+
+// Position after the last element of a list (`repository.maximum('sortOrder')`).
+export const nextSortOrder = (lastSortOrder: number | null): number =>
+  lastSortOrder === null ? FIRST_SORT_ORDER : lastSortOrder + 1;
 
 /**
  * An update input may omit a NOT NULL column, never send it as null: GraphQL

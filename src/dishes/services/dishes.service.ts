@@ -1,0 +1,192 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Not, Repository } from 'typeorm';
+import { v4 as uuidv4 } from 'uuid';
+import type { Category } from '../../categories/categories.entity.js';
+import { CategoriesService } from '../../categories/services/categories.service.js';
+import type { PaginationInput } from '../../common/dto/pagination.input.js';
+import { runInTransaction } from '../../database/utils/run-in-transaction.js';
+import { DISH_MESSAGES } from '../../utils/constants.js';
+import { assertNoNullFields, nextSortOrder } from '../../utils/helpers.js';
+import { formatResponse, getSkip } from '../../utils/pagination.js';
+import { RESPONSE_STATUS } from '../../utils/status.js';
+import type { SuccessReponse } from '../../utils/success.js';
+import { buildUniqueSlug } from '../../utils/utils.js';
+import type { CreateDishInput } from '../dto/create-dish.input.js';
+import type { DishesFilterInput } from '../dto/dishes-filter.input.js';
+import type { UpdateDishInput } from '../dto/update-dish.input.js';
+import { Dish } from '../entity/dishes.entity.js';
+import type { PaginatedDishes } from '../models/paginated-dishes.model.js';
+import { DishOptionsService } from './dish_options.service.js';
+
+const REQUIRED_FIELDS = [
+  'categoryUuid',
+  'name',
+  'price',
+  'isAvailable',
+  'sortOrder',
+] as const satisfies readonly (keyof UpdateDishInput)[];
+
+// Menu order; name and id break ties so pages never shuffle.
+const DISH_ORDER = { sortOrder: 'ASC', name: 'ASC', id: 'ASC' } as const;
+
+// A dish with its options and their items, each list in menu order.
+const DETAIL_ORDER = {
+  options: { sortOrder: 'ASC', id: 'ASC', items: { sortOrder: 'ASC', id: 'ASC' } },
+} as const;
+
+/**
+ * Dishes of one restaurant. Every method that receives a uuid takes the
+ * restaurant it works on (the owner's, from the session): a dish of another
+ * restaurant is "not found".
+ */
+@Injectable()
+export class DishesService {
+  constructor(
+    @InjectRepository(Dish)
+    private readonly dishRepo: Repository<Dish>,
+    private readonly dataSource: DataSource,
+    private readonly categoriesService: CategoriesService,
+    private readonly optionsService: DishOptionsService,
+  ) {}
+
+  /**
+   * Creates the dish in a category of the restaurant together with its
+   * options and items, in one transaction: an invalid option leaves no dish.
+   */
+  async create(restaurantId: number, args: CreateDishInput): Promise<SuccessReponse> {
+    const category = await this.categoriesService.findByUuid(restaurantId, args.categoryUuid);
+    const uuid = uuidv4();
+    const slug = args.slug
+      ? await this.assertSlugAvailable(category.id, args.slug)
+      : await buildUniqueSlug(args.name, uuid, (candidate) => this.isSlugTaken(category.id, candidate));
+    const sortOrder =
+      args.sortOrder ?? nextSortOrder(await this.dishRepo.maximum('sortOrder', { categoryId: category.id }));
+
+    await runInTransaction(this.dataSource, async (manager) => {
+      const dish = await manager.save(
+        manager.create(Dish, {
+          uuid,
+          categoryId: category.id,
+          name: args.name,
+          slug,
+          description: args.description ?? null,
+          price: args.price,
+          imageUrl: args.imageUrl ?? null,
+          modelGlbUrl: args.modelGlbUrl ?? null,
+          modelUsdzUrl: args.modelUsdzUrl ?? null,
+          isAvailable: args.isAvailable ?? true,
+          sortOrder,
+        }),
+      );
+      for (const [index, option] of (args.options ?? []).entries()) {
+        await this.optionsService.createForDish(dish.id, option, manager, index);
+      }
+    });
+
+    return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  // The owner's panel: dishes of the restaurant (or of one of its categories).
+  async findPage(
+    restaurantId: number,
+    filter: DishesFilterInput,
+    { page, take }: PaginationInput,
+  ): Promise<PaginatedDishes> {
+    const [items, total] = await this.dishRepo.findAndCount({
+      where: { category: { restaurantId, ...(filter.categoryUuid && { uuid: filter.categoryUuid }) } },
+      relations: { category: true },
+      order: DISH_ORDER,
+      skip: getSkip(take, page),
+      take,
+    });
+    return { items, pageInfo: formatResponse(page, take, total) };
+  }
+
+  // A dish of the restaurant with its category (no options).
+  async findByUuid(restaurantId: number, uuid: string): Promise<Dish> {
+    const dish = await this.dishRepo.findOne({
+      where: { uuid, category: { restaurantId } },
+      relations: { category: true },
+    });
+    if (!dish) throw new NotFoundException(DISH_MESSAGES.NOT_FOUND);
+    return dish;
+  }
+
+  // A dish of the restaurant with its category, options and items, in order.
+  async findDetail(restaurantId: number, uuid: string): Promise<Dish> {
+    const dish = await this.dishRepo.findOne({
+      where: { uuid, category: { restaurantId } },
+      relations: { category: true, options: { items: true } },
+      order: DETAIL_ORDER,
+    });
+    if (!dish) throw new NotFoundException(DISH_MESSAGES.NOT_FOUND);
+    return dish;
+  }
+
+  /**
+   * Changes only the fields sent. `categoryUuid` moves the dish to another
+   * category of the same restaurant; its slug must be free there too.
+   */
+  async update(restaurantId: number, uuid: string, args: UpdateDishInput): Promise<SuccessReponse> {
+    assertNoNullFields(args, REQUIRED_FIELDS);
+    const dish = await this.findByUuid(restaurantId, uuid);
+    const category = await this.resolveTargetCategory(restaurantId, dish, args.categoryUuid);
+    const slug = args.slug ?? dish.slug;
+    if (slug !== dish.slug || category.id !== dish.categoryId) {
+      await this.assertSlugAvailable(category.id, slug, dish.id);
+    }
+
+    await this.dishRepo.save(this.dishRepo.merge(dish, args, { slug, categoryId: category.id, category }));
+    return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  // Soft delete: the dish leaves the menu and its slug becomes free again.
+  async remove(restaurantId: number, uuid: string): Promise<SuccessReponse> {
+    const dish = await this.findByUuid(restaurantId, uuid);
+    await this.dishRepo.softDelete({ id: dish.id });
+    return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  /**
+   * Every dish of these categories with options and items, in menu order, in
+   * one query (no query per dish). Sold-out dishes included: the menu shows
+   * them with `isAvailable: false`.
+   */
+  findForMenu(categoryIds: number[]): Promise<Dish[]> {
+    if (categoryIds.length === 0) return Promise.resolve([]);
+    return this.dishRepo.find({
+      where: { categoryId: In(categoryIds) },
+      relations: { options: { items: true } },
+      order: { ...DISH_ORDER, ...DETAIL_ORDER },
+    });
+  }
+
+  // The dish's current category, or the one it moves to (same restaurant only).
+  private async resolveTargetCategory(
+    restaurantId: number,
+    dish: Dish,
+    categoryUuid: string | undefined,
+  ): Promise<Category> {
+    if (categoryUuid && categoryUuid !== dish.category?.uuid) {
+      return this.categoriesService.findByUuid(restaurantId, categoryUuid);
+    }
+    // findByUuid loads it; a dish whose category is gone cannot be edited.
+    if (!dish.category) throw new NotFoundException(DISH_MESSAGES.NOT_FOUND);
+    return dish.category;
+  }
+
+  private async assertSlugAvailable(categoryId: number, slug: string, exceptId?: number): Promise<string> {
+    if (await this.isSlugTaken(categoryId, slug, exceptId)) {
+      throw new ConflictException(DISH_MESSAGES.SLUG_TAKEN);
+    }
+    return slug;
+  }
+
+  // Slugs are unique per category (soft-deleted dishes do not count).
+  private isSlugTaken(categoryId: number, slug: string, exceptId?: number): Promise<boolean> {
+    return this.dishRepo.exists({
+      where: exceptId === undefined ? { categoryId, slug } : { categoryId, slug, id: Not(exceptId) },
+    });
+  }
+}

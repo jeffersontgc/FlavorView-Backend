@@ -94,6 +94,39 @@ export const MENU_MESSAGES = {
   NOT_FOUND: 'Menu not found',
 } as const;
 
+// Position of the first element of an ordered list (categories, dishes...).
+export const FIRST_SORT_ORDER = 0;
+
+// Largest value numeric(12, 2) stores (prices).
+export const MONEY_MAX = 9_999_999_999.99;
+
+export const DISH_LIMITS = {
+  MAX_OPTIONS_PER_DISH: 20,
+  MAX_ITEMS_PER_OPTION: 50,
+} as const;
+
+// Public URL of a 3D model: the file extension tells the viewer the format.
+export const MODEL_URL_PATTERNS = {
+  GLB: /\.glb(?:[?#].*)?$/i,
+  USDZ: /\.usdz(?:[?#].*)?$/i,
+} as const;
+
+export const DISH_MESSAGES = {
+  NOT_FOUND: 'Dish not found',
+  SLUG_TAKEN: 'Slug already in use by another dish of this category',
+} as const;
+
+export const DISH_OPTION_MESSAGES = {
+  NOT_FOUND: 'Dish option not found',
+  MIN_ABOVE_MAX: 'minSelections cannot be greater than maxSelections',
+  REQUIRED_WITHOUT_MIN: 'A required option needs minSelections of at least 1',
+  MIN_WITHOUT_REQUIRED: 'An option with minSelections above 0 must be required',
+} as const;
+
+export const DISH_OPTION_ITEM_MESSAGES = {
+  NOT_FOUND: 'Dish option item not found',
+} as const;
+
 export const CATEGORY_MESSAGES = {
   NOT_FOUND: 'Category not found',
   SLUG_TAKEN: 'Slug already in use by another category of this restaurant',

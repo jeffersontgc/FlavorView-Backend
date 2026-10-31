@@ -1,10 +1,76 @@
-import { Field, Float, ObjectType } from '@nestjs/graphql';
+import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
 import { Currency } from '../../utils/enums/restaurants.js';
 
 /**
  * What a diner sees after scanning the QR. Its own types instead of the
  * entities: no owner, no internal ids, no status flags, no timestamps.
  */
+@ObjectType()
+export class PublicMenuDishOptionItem {
+  @Field(() => String)
+  uuid: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => Float, { description: 'Added to the dish price, in the main currency' })
+  additionalPrice: number;
+}
+
+@ObjectType()
+export class PublicMenuDishOption {
+  @Field(() => String)
+  uuid: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => Boolean)
+  isRequired: boolean;
+
+  @Field(() => Int)
+  minSelections: number;
+
+  @Field(() => Int)
+  maxSelections: number;
+
+  @Field(() => [PublicMenuDishOptionItem])
+  items: PublicMenuDishOptionItem[];
+}
+
+@ObjectType()
+export class PublicMenuDish {
+  @Field(() => String)
+  uuid: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => String)
+  slug: string;
+
+  @Field(() => String, { nullable: true })
+  description: string | null;
+
+  @Field(() => Float, { description: 'In the main currency; convert with exchangeRate' })
+  price: number;
+
+  @Field(() => String, { nullable: true })
+  imageUrl: string | null;
+
+  @Field(() => String, { nullable: true, description: '.glb model (Android and web viewer)' })
+  modelGlbUrl: string | null;
+
+  @Field(() => String, { nullable: true, description: '.usdz model (iOS AR Quick Look)' })
+  modelUsdzUrl: string | null;
+
+  @Field(() => Boolean, { description: 'false: shown as sold out' })
+  isAvailable: boolean;
+
+  @Field(() => [PublicMenuDishOption])
+  options: PublicMenuDishOption[];
+}
+
 @ObjectType()
 export class PublicMenuCategory {
   @Field(() => String)
@@ -18,6 +84,9 @@ export class PublicMenuCategory {
 
   @Field(() => String, { nullable: true })
   description: string | null;
+
+  @Field(() => [PublicMenuDish], { description: 'Dishes in menu order, sold-out ones included' })
+  dishes: PublicMenuDish[];
 }
 
 @ObjectType()

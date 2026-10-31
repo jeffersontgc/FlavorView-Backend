@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
 import { type Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
@@ -59,27 +60,11 @@ export class RestaurantService {
       ? await this.assertSlugAvailable(restaurantData.slug)
       : await buildUniqueSlug(restaurantData.name, uuid, (slug) => this.isSlugTaken(slug));
 
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const restaurant = queryRunner.manager.create(Restaurant, {
-        ...restaurantData,
-        uuid,
-        slug,
-      });
-      await queryRunner.manager.save(restaurant);
-
-      await this.usersService.createOwner(owner, restaurant, queryRunner.manager);
-
-      await queryRunner.commitTransaction();
-    } catch (error) {
-      await queryRunner.rollbackTransaction();
-      throw error;
-    } finally {
-      await queryRunner.release();
-    }
+    await runInTransaction(this.dataSource, async (manager) => {
+      const restaurant = manager.create(Restaurant, { ...restaurantData, uuid, slug });
+      await manager.save(restaurant);
+      await this.usersService.createOwner(owner, restaurant, manager);
+    });
 
     return { status: RESPONSE_STATUS.OK, uuid };
   }
@@ -90,27 +75,15 @@ export class RestaurantService {
    * inactive exactly while that owner is. Returns the owner's uuid.
    */
   async setOwnerActive(ownerUuid: string, isActive: boolean): Promise<SuccessReponse> {
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const owner = await this.usersService.setOwnerActive(ownerUuid, isActive, queryRunner.manager);
-      if (owner.restaurantId !== null) {
-        await queryRunner.manager.update(
-          Restaurant,
-          { id: owner.restaurantId },
-          { status: isActive ? RestaurantStatus.ACTIVE : RestaurantStatus.INACTIVE },
-        );
-      }
-
-      await queryRunner.commitTransaction();
-    } catch (error) {
-      await queryRunner.rollbackTransaction();
-      throw error;
-    } finally {
-      await queryRunner.release();
-    }
+    await runInTransaction(this.dataSource, async (manager) => {
+      const owner = await this.usersService.setOwnerActive(ownerUuid, isActive, manager);
+      if (owner.restaurantId === null) return;
+      await manager.update(
+        Restaurant,
+        { id: owner.restaurantId },
+        { status: isActive ? RestaurantStatus.ACTIVE : RestaurantStatus.INACTIVE },
+      );
+    });
 
     return { status: RESPONSE_STATUS.OK, uuid: ownerUuid };
   }

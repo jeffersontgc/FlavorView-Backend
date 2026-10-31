@@ -4,7 +4,7 @@ import { Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import { CATEGORY_MESSAGES } from '../../utils/constants.js';
-import { assertNoNullFields } from '../../utils/helpers.js';
+import { assertNoNullFields, nextSortOrder } from '../../utils/helpers.js';
 import { formatResponse, getSkip } from '../../utils/pagination.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
@@ -16,8 +16,6 @@ import type { PaginatedCategories } from '../models/paginated-categories.model.j
 
 // NOT NULL columns: an update may omit them, never send them as null.
 const REQUIRED_FIELDS = ['name', 'sortOrder', 'isActive'] as const satisfies readonly (keyof UpdateCategoryInput)[];
-
-const FIRST_SORT_ORDER = 0;
 
 // Menu order; the name breaks ties so pages never shuffle.
 const CATEGORY_ORDER = { sortOrder: 'ASC', name: 'ASC', id: 'ASC' } as const;
@@ -116,7 +114,6 @@ export class CategoriesService {
 
   // New categories go after the last one of the restaurant.
   private async getNextSortOrder(restaurantId: number): Promise<number> {
-    const lastSortOrder = await this.categoryRepo.maximum('sortOrder', { restaurantId });
-    return lastSortOrder === null ? FIRST_SORT_ORDER : lastSortOrder + 1;
+    return nextSortOrder(await this.categoryRepo.maximum('sortOrder', { restaurantId }));
   }
 }

@@ -3,6 +3,10 @@ import { Test } from '@nestjs/testing';
 import { v4 as uuidv4 } from 'uuid';
 import { Category } from '../../categories/categories.entity.js';
 import { CategoriesService } from '../../categories/services/categories.service.js';
+import { DishOptionItem } from '../../dishes/entity/dish_option_items.entity.js';
+import { DishOption } from '../../dishes/entity/dish_options.entity.js';
+import { Dish } from '../../dishes/entity/dishes.entity.js';
+import { DishesService } from '../../dishes/services/dishes.service.js';
 import { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RestaurantService } from '../../restaurants/services/restaurant.service.js';
 import { User } from '../../users/users.entity.js';
@@ -42,10 +46,50 @@ const category = Object.assign(new Category(), {
   isActive: true,
 });
 
+const emptyCategory = Object.assign(new Category(), {
+  id: 2,
+  uuid: uuidv4(),
+  restaurantId: RESTAURANT_ID,
+  name: 'Postres',
+  slug: 'postres',
+  description: null,
+  sortOrder: 1,
+  isActive: true,
+});
+
+const item = Object.assign(new DishOptionItem(), { id: 5, uuid: uuidv4(), dishOptionId: 4, name: 'Queso', additionalPrice: 40, sortOrder: 0 });
+const option = Object.assign(new DishOption(), {
+  id: 4,
+  uuid: uuidv4(),
+  dishId: 3,
+  name: 'Extras',
+  isRequired: false,
+  minSelections: 0,
+  maxSelections: 2,
+  sortOrder: 0,
+  items: [item],
+});
+const dish = Object.assign(new Dish(), {
+  id: 3,
+  uuid: uuidv4(),
+  categoryId: category.id,
+  name: 'Nachos',
+  slug: 'nachos',
+  description: null,
+  price: 180,
+  imageUrl: null,
+  modelGlbUrl: 'https://cdn.example.com/nachos.glb',
+  modelUsdzUrl: 'https://cdn.example.com/nachos.usdz',
+  isAvailable: false,
+  sortOrder: 0,
+  options: [option],
+});
+
 describe('MenuService', () => {
   let service: MenuService;
   const restaurantService = { findVisibleBySlug: vi.fn() };
-  const categoriesService = { findActiveByRestaurant: vi.fn(async () => [category]) };
+  const categoriesService = { findActiveByRestaurant: vi.fn(async () => [category, emptyCategory]) };
+  const dishesService = { findForMenu: vi.fn(async () => [dish]) };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -54,17 +98,19 @@ describe('MenuService', () => {
         MenuService,
         { provide: RestaurantService, useValue: restaurantService },
         { provide: CategoriesService, useValue: categoriesService },
+        { provide: DishesService, useValue: dishesService },
       ],
     }).compile();
     service = moduleRef.get(MenuService);
   });
 
-  it('returns the public menu of a visible restaurant with its active categories', async () => {
+  it('returns the public menu of a visible restaurant with its active categories and dishes', async () => {
     restaurantService.findVisibleBySlug.mockResolvedValueOnce(restaurant);
 
     const menu = await service.findBySlug('cafe-nandu');
 
     expect(categoriesService.findActiveByRestaurant).toHaveBeenCalledWith(RESTAURANT_ID);
+    expect(dishesService.findForMenu).toHaveBeenCalledWith([category.id, emptyCategory.id]);
     expect(menu).toEqual({
       name: 'Café Ñandú',
       slug: 'cafe-nandu',
@@ -78,7 +124,36 @@ describe('MenuService', () => {
       supportedCurrencies: [Currency.NIO, Currency.USD],
       exchangeRate: 36.6243,
       categories: [
-        { uuid: category.uuid, name: 'Entradas', slug: 'entradas', description: 'Para abrir el apetito' },
+        {
+          uuid: category.uuid,
+          name: 'Entradas',
+          slug: 'entradas',
+          description: 'Para abrir el apetito',
+          dishes: [
+            {
+              uuid: dish.uuid,
+              name: 'Nachos',
+              slug: 'nachos',
+              description: null,
+              price: 180,
+              imageUrl: null,
+              modelGlbUrl: 'https://cdn.example.com/nachos.glb',
+              modelUsdzUrl: 'https://cdn.example.com/nachos.usdz',
+              isAvailable: false,
+              options: [
+                {
+                  uuid: option.uuid,
+                  name: 'Extras',
+                  isRequired: false,
+                  minSelections: 0,
+                  maxSelections: 2,
+                  items: [{ uuid: item.uuid, name: 'Queso', additionalPrice: 40 }],
+                },
+              ],
+            },
+          ],
+        },
+        { uuid: emptyCategory.uuid, name: 'Postres', slug: 'postres', description: null, dishes: [] },
       ],
     });
   });
@@ -92,6 +167,12 @@ describe('MenuService', () => {
       expect(menu).not.toHaveProperty(field);
     }
     expect(menu.categories[0]).not.toHaveProperty('restaurantId');
+    const [publicDish] = menu.categories[0].dishes;
+    for (const field of ['id', 'categoryId', 'sortOrder', 'deletedAt']) {
+      expect(publicDish).not.toHaveProperty(field);
+    }
+    expect(publicDish.options[0]).not.toHaveProperty('dishId');
+    expect(publicDish.options[0].items[0]).not.toHaveProperty('dishOptionId');
   });
 
   it('answers NotFound when the restaurant is not visible', async () => {
