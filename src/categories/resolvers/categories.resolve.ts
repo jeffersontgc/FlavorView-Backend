@@ -1,8 +1,9 @@
 import { ParseUUIDPipe } from '@nestjs/common';
-import { Args, Mutation, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { getOwnRestaurantId } from '../../auth/utils/owner-scope.js';
+import { PaginationInput } from '../../common/dto/pagination.input.js';
 import type { AuthUser } from '../../types/auth.js';
 import { UUID_VERSION } from '../../utils/constants.js';
 import { Role } from '../../utils/roles.js';
@@ -10,6 +11,7 @@ import { SuccessReponse } from '../../utils/success.js';
 import { Category } from '../categories.entity.js';
 import { CreateCategoryInput } from '../dto/create-category.input.js';
 import { UpdateCategoryInput } from '../dto/update-category.input.js';
+import { PaginatedCategories } from '../models/paginated-categories.model.js';
 import { CategoriesService } from '../services/categories.service.js';
 
 /**
@@ -19,6 +21,17 @@ import { CategoriesService } from '../services/categories.service.js';
 @Resolver(() => Category)
 export class CategoriesResolver {
   constructor(private readonly categoriesService: CategoriesService) {}
+
+  // Every category of the owner's restaurant (inactive ones too), paginated.
+  @Roles(Role.OWNER)
+  @Query(() => PaginatedCategories)
+  myCategories(
+    @CurrentUser() user: AuthUser,
+    @Args('pagination', { type: () => PaginationInput, nullable: true })
+    pagination: PaginationInput = new PaginationInput(),
+  ): Promise<PaginatedCategories> {
+    return this.categoriesService.findPage(getOwnRestaurantId(user), pagination);
+  }
 
   @Roles(Role.OWNER)
   @Mutation(() => SuccessReponse)

@@ -139,10 +139,58 @@ type Mutation {
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
 
+type PageInfo {
+  currentPage: Int!
+  lastPage: Int!
+  nextPage: Int
+  prevPage: Int
+  total: Int!
+}
+
+type PaginatedCategories {
+  items: [Category!]!
+  pageInfo: PageInfo!
+}
+
+input PaginationInput {
+  page: Int! = 1
+  take: Int! = 20
+}
+
+type PublicMenu {
+  address: String
+
+  """Active categories, in menu order"""
+  categories: [PublicMenuCategory!]!
+  city: String
+  country: String
+  coverImageUrl: String
+
+  """Currency prices are stored in"""
+  currency: Currency!
+  exchangeRate: Float!
+  logoUrl: String
+  name: String!
+  phone: String
+  slug: String!
+
+  """Currencies the diner can switch to"""
+  supportedCurrencies: [Currency!]!
+}
+
+type PublicMenuCategory {
+  description: String
+  name: String!
+  slug: String!
+  uuid: String!
+}
+
 type Query {
   me: User!
+  myCategories(pagination: PaginationInput): PaginatedCategories!
   myRestaurant: Restaurant!
   ping: String!
+  publicMenu(slug: String!): PublicMenu!
   restaurant(uuid: String!): Restaurant!
 }
 

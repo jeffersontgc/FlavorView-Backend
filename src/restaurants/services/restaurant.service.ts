@@ -125,6 +125,16 @@ export class RestaurantService {
   }
 
   /**
+   * The restaurant a public menu link points at, or null when it must not be
+   * shown: unknown, deleted, switched off by root or with its owner deactivated.
+   */
+  findVisibleBySlug(slug: string): Promise<Restaurant | null> {
+    return this.restaurantRepo.findOne({
+      where: { slug, isActive: true, status: RestaurantStatus.ACTIVE },
+    });
+  }
+
+  /**
    * Changes only the fields sent. The currency rule is checked against the
    * result (a new main currency with the stored list, or the other way round).
    */

@@ -22,6 +22,12 @@ type CategoryWhere = {
 const excludedId = (id: CategoryWhere['id']): number | undefined =>
   typeof id === 'object' ? (id.value as number) : undefined;
 
+const matches = (row: Category, where: { restaurantId: number; isActive?: boolean }) =>
+  row.restaurantId === where.restaurantId && (where.isActive === undefined || row.isActive === where.isActive);
+
+const sortForMenu = (rows: Category[]) =>
+  [...rows].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name) || a.id - b.id);
+
 // In-memory stand-in of Repository<Category>: soft-deleted rows are hidden,
 // as TypeORM does by default.
 const buildRepository = () => {
@@ -54,6 +60,16 @@ const buildRepository = () => {
         const orders = rows.filter((row) => row.restaurantId === where.restaurantId).map((row) => row.sortOrder);
         return orders.length ? Math.max(...orders) : null;
       }),
+      // Menu order (sortOrder, name, id) and the where/skip/take TypeORM applies.
+      find: vi.fn(async ({ where }: { where: { restaurantId: number; isActive?: boolean } }) =>
+        sortForMenu(visible().filter((row) => matches(row, where))),
+      ),
+      findAndCount: vi.fn(
+        async ({ where, skip, take }: { where: { restaurantId: number }; skip: number; take: number }) => {
+          const all = sortForMenu(visible().filter((row) => matches(row, where)));
+          return [all.slice(skip, skip + take), all.length];
+        },
+      ),
       softDelete: vi.fn(async ({ id }: { id: number }) => {
         const row = rows.find((item) => item.id === id);
         if (row) row.deletedAt = new Date();
@@ -160,6 +176,36 @@ describe('CategoriesService', () => {
       await expect(
         service.update(OWN_RESTAURANT_ID, uuid as string, { name: null } as unknown as UpdateCategoryInput),
       ).rejects.toThrow(new BadRequestException('name cannot be null'));
+    });
+  });
+
+  describe('findPage (owner panel)', () => {
+    it('lists the restaurant categories in menu order, inactive ones too, paginated', async () => {
+      await createIn(OWN_RESTAURANT_ID, 'Postres', { sortOrder: 2 });
+      await createIn(OWN_RESTAURANT_ID, 'Entradas', { sortOrder: 0 });
+      await createIn(OWN_RESTAURANT_ID, 'Bebidas', { sortOrder: 1, isActive: false });
+      await createIn(OTHER_RESTAURANT_ID, 'Ajena');
+
+      const firstPage = await service.findPage(OWN_RESTAURANT_ID, { page: 1, take: 2 });
+      const secondPage = await service.findPage(OWN_RESTAURANT_ID, { page: 2, take: 2 });
+
+      expect(firstPage.items.map((item) => item.name)).toEqual(['Entradas', 'Bebidas']);
+      expect(firstPage.pageInfo).toEqual({ total: 3, currentPage: 1, nextPage: 2, prevPage: null, lastPage: 2 });
+      expect(secondPage.items.map((item) => item.name)).toEqual(['Postres']);
+      expect(secondPage.pageInfo).toMatchObject({ nextPage: null, prevPage: 1 });
+    });
+  });
+
+  describe('findActiveByRestaurant (public menu)', () => {
+    it('returns only the active categories of the restaurant, in menu order', async () => {
+      await createIn(OWN_RESTAURANT_ID, 'Postres', { sortOrder: 2 });
+      await createIn(OWN_RESTAURANT_ID, 'Bebidas', { sortOrder: 1, isActive: false });
+      await createIn(OWN_RESTAURANT_ID, 'Entradas', { sortOrder: 0 });
+      await createIn(OTHER_RESTAURANT_ID, 'Ajena');
+
+      const categories = await service.findActiveByRestaurant(OWN_RESTAURANT_ID);
+
+      expect(categories.map((category) => category.name)).toEqual(['Entradas', 'Postres']);
     });
   });
 

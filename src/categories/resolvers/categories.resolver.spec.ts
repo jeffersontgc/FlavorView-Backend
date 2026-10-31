@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { v4 as uuidv4 } from 'uuid';
 import type { AuthUser } from '../../types/auth.js';
+import { PAGINATION } from '../../utils/constants.js';
 import { Role, ROLES_KEY } from '../../utils/roles.js';
 import { CategoriesService } from '../services/categories.service.js';
 import { CategoriesResolver } from './categories.resolve.js';
@@ -23,6 +24,7 @@ const owner: AuthUser = {
 describe('CategoriesResolver', () => {
   let resolver: CategoriesResolver;
   const categoriesService = {
+    findPage: vi.fn(async () => ({ items: [], pageInfo: {} })),
     create: vi.fn(async () => ({ status: 'ok', uuid: uuidv4() })),
     update: vi.fn(async () => ({ status: 'ok' })),
     remove: vi.fn(async () => ({ status: 'ok' })),
@@ -41,6 +43,7 @@ describe('CategoriesResolver', () => {
     const rolesOf = (handler: keyof CategoriesResolver) =>
       reflector.get<Role[]>(ROLES_KEY, CategoriesResolver.prototype[handler]);
 
+    expect(rolesOf('myCategories')).toEqual([Role.OWNER]);
     expect(rolesOf('createCategory')).toEqual([Role.OWNER]);
     expect(rolesOf('updateCategory')).toEqual([Role.OWNER]);
     expect(rolesOf('removeCategory')).toEqual([Role.OWNER]);
@@ -57,6 +60,15 @@ describe('CategoriesResolver', () => {
     expect(categoriesService.create).toHaveBeenCalledWith(OWN_RESTAURANT_ID, args);
     expect(categoriesService.update).toHaveBeenCalledWith(OWN_RESTAURANT_ID, categoryUuid, args);
     expect(categoriesService.remove).toHaveBeenCalledWith(OWN_RESTAURANT_ID, categoryUuid);
+  });
+
+  it('lists with the default page when no pagination is sent', async () => {
+    await resolver.myCategories(owner);
+
+    expect(categoriesService.findPage).toHaveBeenCalledWith(OWN_RESTAURANT_ID, {
+      page: PAGINATION.DEFAULT_PAGE,
+      take: PAGINATION.DEFAULT_TAKE,
+    });
   });
 
   it('answers NotFound to a session without restaurant', () => {

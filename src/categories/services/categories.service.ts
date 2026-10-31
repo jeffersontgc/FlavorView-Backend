@@ -2,19 +2,25 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import { CATEGORY_MESSAGES } from '../../utils/constants.js';
 import { assertNoNullFields } from '../../utils/helpers.js';
+import { formatResponse, getSkip } from '../../utils/pagination.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
 import { Category } from '../categories.entity.js';
 import type { CreateCategoryInput } from '../dto/create-category.input.js';
 import type { UpdateCategoryInput } from '../dto/update-category.input.js';
+import type { PaginatedCategories } from '../models/paginated-categories.model.js';
 
 // NOT NULL columns: an update may omit them, never send them as null.
 const REQUIRED_FIELDS = ['name', 'sortOrder', 'isActive'] as const satisfies readonly (keyof UpdateCategoryInput)[];
 
 const FIRST_SORT_ORDER = 0;
+
+// Menu order; the name breaks ties so pages never shuffle.
+const CATEGORY_ORDER = { sortOrder: 'ASC', name: 'ASC', id: 'ASC' } as const;
 
 /**
  * Categories of one restaurant. Every method takes the restaurant it works on
@@ -46,6 +52,25 @@ export class CategoriesService {
     await this.categoryRepo.save(category);
 
     return { status: RESPONSE_STATUS.OK, uuid };
+  }
+
+  // The owner's panel: every category of the restaurant, inactive ones too.
+  async findPage(restaurantId: number, { page, take }: PaginationInput): Promise<PaginatedCategories> {
+    const [items, total] = await this.categoryRepo.findAndCount({
+      where: { restaurantId },
+      order: CATEGORY_ORDER,
+      skip: getSkip(take, page),
+      take,
+    });
+    return { items, pageInfo: formatResponse(page, take, total) };
+  }
+
+  // The public menu: only active categories, in menu order.
+  findActiveByRestaurant(restaurantId: number): Promise<Category[]> {
+    return this.categoryRepo.find({
+      where: { restaurantId, isActive: true },
+      order: CATEGORY_ORDER,
+    });
   }
 
   async findByUuid(restaurantId: number, uuid: string): Promise<Category> {

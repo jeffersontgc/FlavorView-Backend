@@ -83,6 +83,17 @@ export const UUID_VERSION = '4';
 // Largest value of a Postgres `integer` column (sort_order).
 export const INTEGER_COLUMN_MAX = 2_147_483_647;
 
+export const PAGINATION = {
+  DEFAULT_PAGE: 1,
+  DEFAULT_TAKE: 20,
+  MAX_TAKE: 100,
+} as const;
+
+// Same answer for an unknown, disabled or deleted restaurant: nothing to reveal.
+export const MENU_MESSAGES = {
+  NOT_FOUND: 'Menu not found',
+} as const;
+
 export const CATEGORY_MESSAGES = {
   NOT_FOUND: 'Category not found',
   SLUG_TAKEN: 'Slug already in use by another category of this restaurant',
