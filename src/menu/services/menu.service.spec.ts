@@ -10,7 +10,7 @@ import { DishesService } from '../../dishes/services/dishes.service.js';
 import { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RestaurantService } from '../../restaurants/services/restaurant.service.js';
 import { User } from '../../users/users.entity.js';
-import { MENU_MESSAGES } from '../../utils/constants.js';
+import { MENU_ERROR_CODES, MENU_MESSAGES } from '../../utils/constants.js';
 import { Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { MenuService } from './menu.service.js';
 
@@ -27,6 +27,7 @@ const restaurant = Object.assign(new Restaurant(), {
   city: 'Managua',
   country: 'Nicaragua',
   phone: '+505 8888 0000',
+  brandColor: '#B4441F',
   currency: Currency.NIO,
   supportedCurrencies: [Currency.NIO, Currency.USD],
   exchangeRate: 36.6243,
@@ -89,7 +90,7 @@ const dish = Object.assign(new Dish(), {
 
 describe('MenuService', () => {
   let service: MenuService;
-  const restaurantService = { findVisibleBySlug: vi.fn() };
+  const restaurantService = { findLiveBySlug: vi.fn() };
   const categoriesService = { findActiveByRestaurant: vi.fn(async () => [category, emptyCategory]) };
   const dishesService = { findForMenu: vi.fn(async () => [dish]) };
 
@@ -107,7 +108,7 @@ describe('MenuService', () => {
   });
 
   it('returns the public menu of a visible restaurant with its active categories and dishes', async () => {
-    restaurantService.findVisibleBySlug.mockResolvedValueOnce(restaurant);
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(restaurant);
 
     const menu = await service.findBySlug('cafe-nandu');
 
@@ -122,6 +123,7 @@ describe('MenuService', () => {
       city: 'Managua',
       country: 'Nicaragua',
       phone: '+505 8888 0000',
+      brandColor: '#B4441F',
       currency: Currency.NIO,
       supportedCurrencies: [Currency.NIO, Currency.USD],
       exchangeRate: 36.6243,
@@ -160,8 +162,16 @@ describe('MenuService', () => {
     });
   });
 
+  it('exposes a null brandColor when the restaurant has none', async () => {
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(Object.assign(new Restaurant(), restaurant, { brandColor: null }));
+
+    const menu = await service.findBySlug('cafe-nandu');
+
+    expect(menu.brandColor).toBeNull();
+  });
+
   it('never exposes the owner, internal ids or status flags', async () => {
-    restaurantService.findVisibleBySlug.mockResolvedValueOnce(restaurant);
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(restaurant);
 
     const menu = await service.findBySlug('cafe-nandu');
 
@@ -177,8 +187,25 @@ describe('MenuService', () => {
     expect(publicDish.options[0].items[0]).not.toHaveProperty('dishOptionId');
   });
 
-  it('answers NotFound when the restaurant is not visible', async () => {
-    restaurantService.findVisibleBySlug.mockResolvedValueOnce(null);
+  it.each([
+    ['switched off by root', { isActive: false }],
+    ['with its owner deactivated', { status: RestaurantStatus.INACTIVE }],
+  ])('answers MENU_UNAVAILABLE, without restaurant data, for a restaurant %s', async (_case, flags) => {
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(Object.assign(new Restaurant(), restaurant, flags));
+
+    const error = await service.findBySlug('cafe-nandu').catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).getResponse()).toEqual({
+      statusCode: 404,
+      code: MENU_ERROR_CODES.UNAVAILABLE,
+      message: MENU_MESSAGES.UNAVAILABLE,
+    });
+    expect(categoriesService.findActiveByRestaurant).not.toHaveBeenCalled();
+  });
+
+  it('answers NotFound when the slug is unknown or the restaurant was deleted', async () => {
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(null);
 
     await expect(service.findBySlug('cerrado')).rejects.toThrow(new NotFoundException(MENU_MESSAGES.NOT_FOUND));
     expect(categoriesService.findActiveByRestaurant).not.toHaveBeenCalled();
@@ -186,6 +213,6 @@ describe('MenuService', () => {
 
   it('does not query the database for something that cannot be a slug', async () => {
     await expect(service.findBySlug("x' OR 1=1 --")).rejects.toThrow(NotFoundException);
-    expect(restaurantService.findVisibleBySlug).not.toHaveBeenCalled();
+    expect(restaurantService.findLiveBySlug).not.toHaveBeenCalled();
   });
 });

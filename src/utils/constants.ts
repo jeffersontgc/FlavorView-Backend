@@ -101,9 +101,15 @@ export const LATEST_RESTAURANTS_LIMIT = 5;
 // Dishes shown as "recently edited" in the owner panel.
 export const RECENT_DISHES_LIMIT = 5;
 
-// Same answer for an unknown, disabled or deleted restaurant: nothing to reveal.
+// Unknown or deleted restaurant: NOT_FOUND. Switched off: UNAVAILABLE, with no restaurant data.
 export const MENU_MESSAGES = {
   NOT_FOUND: 'Menu not found',
+  UNAVAILABLE: 'Menu unavailable',
+} as const;
+
+// Machine-readable `extensions.code` of the public menu errors, mapped to Spanish copy by the web app.
+export const MENU_ERROR_CODES = {
+  UNAVAILABLE: 'MENU_UNAVAILABLE',
 } as const;
 
 // Position of the first element of an ordered list (categories, dishes...).

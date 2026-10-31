@@ -361,6 +361,9 @@ input PaginationInput {
 type PublicMenu {
   address: String
 
+  """Accent color (#RRGGBB); the client falls back to its default"""
+  brandColor: String
+
   """Active categories, in menu order"""
   categories: [PublicMenuCategory!]!
   city: String

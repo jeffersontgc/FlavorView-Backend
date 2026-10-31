@@ -74,6 +74,7 @@ export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dis
     city: restaurant.city,
     country: restaurant.country,
     phone: restaurant.phone,
+    brandColor: restaurant.brandColor,
     currency: restaurant.currency,
     supportedCurrencies: restaurant.supportedCurrencies,
     exchangeRate: restaurant.exchangeRate,

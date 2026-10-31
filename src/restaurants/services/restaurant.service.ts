@@ -167,13 +167,12 @@ export class RestaurantService {
   }
 
   /**
-   * The restaurant a public menu link points at, or null when it must not be
-   * shown: unknown, deleted, switched off by root or with its owner deactivated.
+   * The restaurant a public menu link points at, or null when the slug is
+   * unknown or the restaurant was deleted. It may be switched off (by root or
+   * with its owner deactivated): the menu tells that case apart.
    */
-  findVisibleBySlug(slug: string): Promise<Restaurant | null> {
-    return this.restaurantRepo.findOne({
-      where: { slug, isActive: true, status: RestaurantStatus.ACTIVE },
-    });
+  findLiveBySlug(slug: string): Promise<Restaurant | null> {
+    return this.restaurantRepo.findOne({ where: { slug } });
   }
 
   /**
