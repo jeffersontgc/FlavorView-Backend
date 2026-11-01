@@ -138,6 +138,8 @@ export const MONEY_MAX = 9_999_999_999.99;
 export const DISH_LIMITS = {
   MAX_OPTIONS_PER_DISH: 20,
   MAX_ITEMS_PER_OPTION: 50,
+  // Photos of the dish gallery; one of them is the main photo (`image_url`).
+  MAX_PHOTOS: 5,
 } as const;
 
 // Public URL of a 3D model: the file extension tells the viewer the format.
@@ -150,6 +152,10 @@ export const DISH_MESSAGES = {
   NOT_FOUND: 'Dish not found',
   SLUG_TAKEN: 'Slug already in use by another dish of this category',
   MODEL_URL_NOT_ALLOWED: 'Model URLs must use https or point to the FlavorView file storage',
+  PHOTO_URL_NOT_ALLOWED: 'Photo URLs must use https or point to the FlavorView file storage',
+  TOO_MANY_PHOTOS: `A dish has at most ${DISH_LIMITS.MAX_PHOTOS} photos`,
+  DUPLICATE_PHOTOS: 'A photo appears more than once',
+  MAIN_PHOTO_NOT_IN_PHOTOS: 'The main photo (imageUrl) must be one of imageUrls',
   // Optimistic concurrency: the form was rendered from an older version of the dish
   CHANGED_SINCE_READ: 'The dish changed since it was read',
 } as const;

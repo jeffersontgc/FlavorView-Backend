@@ -2,6 +2,7 @@ import { Field, Float, InputType, Int } from '@nestjs/graphql';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsInt,
@@ -32,10 +33,9 @@ import { CreateDishOptionInput } from './create-dish-option.input.js';
 const trimText = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-const HTTPS_URL = { protocols: ['https'], require_protocol: true };
-// Models may also come from our own storage, which is plain http on localhost in development:
-// the service then checks that a non-https model URL is under the storage base.
-const MODEL_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
+// Photos and models may also come from our own storage, which is plain http on localhost in development:
+// the service then checks that a non-https URL is under the storage base.
+const STORED_OR_HTTPS_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
 
 /**
  * A dish of the owner's restaurant. The category is chosen by uuid and must
@@ -77,20 +77,32 @@ export class CreateDishInput {
   price: number;
 
   @IsOptional()
-  @IsUrl(HTTPS_URL)
+  @IsUrl(STORED_OR_HTTPS_URL)
   @MaxLength(COLUMN_LENGTH.URL)
-  @Field(() => String, { nullable: true, description: '2D photo' })
+  @Field(() => String, {
+    nullable: true,
+    description: 'Main photo; must be one of imageUrls when both are sent (the first one when omitted)',
+  })
   imageUrl?: string;
 
   @IsOptional()
-  @IsUrl(MODEL_URL)
+  @IsArray()
+  @ArrayMaxSize(DISH_LIMITS.MAX_PHOTOS)
+  @ArrayUnique()
+  @IsUrl(STORED_OR_HTTPS_URL, { each: true })
+  @MaxLength(COLUMN_LENGTH.URL, { each: true })
+  @Field(() => [String], { nullable: true, description: 'Photo gallery in order (at most 5, no duplicates)' })
+  imageUrls?: string[];
+
+  @IsOptional()
+  @IsUrl(STORED_OR_HTTPS_URL)
   @Matches(MODEL_URL_PATTERNS.GLB, { message: 'modelGlbUrl must point to a .glb file' })
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true, description: '.glb model (Android and web viewer)' })
   modelGlbUrl?: string;
 
   @IsOptional()
-  @IsUrl(MODEL_URL)
+  @IsUrl(STORED_OR_HTTPS_URL)
   @Matches(MODEL_URL_PATTERNS.USDZ, { message: 'modelUsdzUrl must point to a .usdz file' })
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true, description: '.usdz model (iOS AR Quick Look)' })

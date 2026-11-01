@@ -88,6 +88,7 @@ const dish = Object.assign(new Dish(), {
   description: null,
   price: 180,
   imageUrl: null,
+  imageUrls: [],
   modelGlbUrl: 'https://cdn.example.com/nachos.glb',
   modelUsdzUrl: 'https://cdn.example.com/nachos.usdz',
   isAvailable: false,
@@ -149,6 +150,7 @@ describe('MenuService', () => {
               description: null,
               price: 180,
               imageUrl: null,
+              imageUrls: [],
               modelGlbUrl: 'https://cdn.example.com/nachos.glb',
               modelUsdzUrl: 'https://cdn.example.com/nachos.usdz',
               isAvailable: false,
@@ -186,6 +188,33 @@ describe('MenuService', () => {
     const menu = await service.findBySlug('cafe-nandu');
 
     expect(menu.brandColor).toBeNull();
+  });
+
+  it('lists the dish photos with the main one first, then the rest in the owner order', async () => {
+    const photos = ['https://cdn.example.com/a.jpg', 'https://cdn.example.com/b.jpg', 'https://cdn.example.com/c.jpg'];
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(restaurant);
+    dishesService.findForMenu.mockResolvedValueOnce([
+      Object.assign(new Dish(), dish, { imageUrl: photos[1], imageUrls: photos }),
+    ]);
+
+    const menu = await service.findBySlug('cafe-nandu');
+
+    expect(menu.categories[0].dishes[0]).toMatchObject({
+      imageUrl: photos[1],
+      imageUrls: [photos[1], photos[0], photos[2]],
+    });
+  });
+
+  it('serves a dish saved before the gallery (only image_url) with that one photo', async () => {
+    const legacyPhoto = 'https://cdn.example.com/legacy.jpg';
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(restaurant);
+    dishesService.findForMenu.mockResolvedValueOnce([
+      Object.assign(new Dish(), dish, { imageUrl: legacyPhoto, imageUrls: [] }),
+    ]);
+
+    const menu = await service.findBySlug('cafe-nandu');
+
+    expect(menu.categories[0].dishes[0].imageUrls).toEqual([legacyPhoto]);
   });
 
   it('never exposes the owner, internal ids or status flags', async () => {

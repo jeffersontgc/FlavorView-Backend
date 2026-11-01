@@ -64,8 +64,13 @@ input CreateDishInput {
   categoryUuid: String!
   description: String
 
-  """2D photo"""
+  """
+  Main photo; must be one of imageUrls when both are sent (the first one when omitted)
+  """
   imageUrl: String
+
+  """Photo gallery in order (at most 5, no duplicates)"""
+  imageUrls: [String!]
 
   """false marks it as sold out (true when omitted)"""
   isAvailable: Boolean
@@ -190,7 +195,12 @@ type Dish {
   createdAt: DateTime!
   deletedAt: DateTime
   description: String
+
+  """Main photo: one of imageUrls (null when there is none)"""
   imageUrl: String
+
+  """Photos in the owner order (at most 5); the main one is imageUrl"""
+  imageUrls: [String!]!
   isAvailable: Boolean!
   modelGlbUrl: String
   modelUsdzUrl: String
@@ -401,6 +411,9 @@ type PublicMenuDish {
   description: String
   imageUrl: String
 
+  """Every photo of the dish, the main one (imageUrl) first"""
+  imageUrls: [String!]!
+
   """false: shown as sold out"""
   isAvailable: Boolean!
 
@@ -577,8 +590,13 @@ input UpdateDishInput {
   """
   expectedUpdatedAt: DateTime
 
-  """2D photo"""
+  """
+  Main photo; must be one of imageUrls when both are sent (the first one when omitted)
+  """
   imageUrl: String
+
+  """Photo gallery in order (at most 5, no duplicates)"""
+  imageUrls: [String!]
 
   """false marks it as sold out (true when omitted)"""
   isAvailable: Boolean

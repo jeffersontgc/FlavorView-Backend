@@ -300,6 +300,161 @@ describe('DishesService', () => {
     });
   });
 
+  describe('photo gallery', () => {
+    const photo = (name: string) => `https://cdn.example.com/${name}.jpg`;
+    const [FRONT, SIDE, TOP, CUT, PLATED, EXTRA] = ['front', 'side', 'top', 'cut', 'plated', 'extra'].map(photo);
+
+    const createWithPhotos = async (imageUrls: string[], imageUrl?: string) => {
+      const { uuid } = await service.create(RESTAURANT_ID, dishInput({ imageUrls, imageUrl }));
+      return uuid as string;
+    };
+
+    it('stores the photos in order with the chosen main photo', async () => {
+      await createWithPhotos([FRONT, SIDE, TOP], SIDE);
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, SIDE, TOP], imageUrl: SIDE });
+    });
+
+    it('makes the first photo main when the list comes without imageUrl', async () => {
+      await createWithPhotos([FRONT, SIDE]);
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, SIDE], imageUrl: FRONT });
+    });
+
+    it('creates a dish without photos with an empty gallery and no main photo', async () => {
+      await service.create(RESTAURANT_ID, dishInput());
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [], imageUrl: null });
+    });
+
+    it('accepts exactly five photos and refuses a sixth before writing anything', async () => {
+      await createWithPhotos([FRONT, SIDE, TOP, CUT, PLATED]);
+      expect(store.rows[0].imageUrls).toHaveLength(5);
+
+      await expect(createWithPhotos([FRONT, SIDE, TOP, CUT, PLATED, EXTRA])).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.TOO_MANY_PHOTOS),
+      );
+      expect(store.rows).toHaveLength(1);
+    });
+
+    it('refuses a photo repeated in the list', async () => {
+      await expect(createWithPhotos([FRONT, SIDE, FRONT])).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.DUPLICATE_PHOTOS),
+      );
+      expect(store.manager.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses a main photo that is not in the list', async () => {
+      await expect(createWithPhotos([FRONT, SIDE], TOP)).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.MAIN_PHOTO_NOT_IN_PHOTOS),
+      );
+      await expect(createWithPhotos([], TOP)).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.MAIN_PHOTO_NOT_IN_PHOTOS),
+      );
+    });
+
+    it('accepts a photo of our storage and refuses a foreign http one', async () => {
+      const stored = 'http://localhost:3000/files/dishes/a.jpg';
+      await createWithPhotos([stored]);
+      expect(store.rows[0].imageUrl).toBe(stored);
+
+      await expect(createWithPhotos([FRONT, 'http://evil.example.com/a.jpg'])).rejects.toThrow(
+        new BadRequestException(DISH_MESSAGES.PHOTO_URL_NOT_ALLOWED),
+      );
+    });
+
+    it('reorders the photos and changes the main one on update', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE, TOP], FRONT);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [TOP, FRONT, SIDE], imageUrl: SIDE });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [TOP, FRONT, SIDE], imageUrl: SIDE });
+    });
+
+    it('keeps the main photo when a list without imageUrl still contains it', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE, TOP], SIDE);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [TOP, SIDE] });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [TOP, SIDE], imageUrl: SIDE });
+    });
+
+    it('makes the next photo main when the main one is removed', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE, TOP], SIDE);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [FRONT, TOP] });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, TOP], imageUrl: TOP });
+    });
+
+    it('makes the previous photo main when the removed main was the last one', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE, TOP], TOP);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [FRONT, SIDE] });
+
+      expect(store.rows[0].imageUrl).toBe(SIDE);
+    });
+
+    it('removes the main photo when imageUrl is cleared alone, and the next one becomes main', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE], FRONT);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrl: null } as unknown as UpdateDishInput);
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [SIDE], imageUrl: SIDE });
+    });
+
+    it('clears the gallery with an empty list', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE]);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [] });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [], imageUrl: null });
+    });
+
+    it('leaves the gallery alone when neither field is sent', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE], SIDE);
+
+      await service.update(RESTAURANT_ID, uuid, { name: 'Churrasco 2' });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, SIDE], imageUrl: SIDE });
+    });
+
+    it('refuses null imageUrls (an empty list clears the gallery)', async () => {
+      const uuid = await createWithPhotos([FRONT]);
+
+      await expect(
+        service.update(RESTAURANT_ID, uuid, { imageUrls: null } as unknown as UpdateDishInput),
+      ).rejects.toThrow(new BadRequestException('imageUrls cannot be null'));
+    });
+
+    it('reads a dish saved before the gallery (only image_url) as its one-photo gallery, like the backfill', async () => {
+      const uuid = await createWithPhotos([]);
+      Object.assign(store.rows[0], { imageUrl: FRONT, imageUrls: [] });
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [FRONT, SIDE] });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, SIDE], imageUrl: FRONT });
+    });
+
+    it('a legacy imageUrl alone replaces the main photo in its place', async () => {
+      const uuid = await createWithPhotos([FRONT, SIDE], SIDE);
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrl: TOP });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [FRONT, TOP], imageUrl: TOP });
+    });
+
+    it('does not re-check a stored legacy photo URL that stays', async () => {
+      const uuid = await createWithPhotos([]);
+      const legacy = 'http://legacy.example.com/old.jpg';
+      Object.assign(store.rows[0], { imageUrl: legacy, imageUrls: [legacy] });
+
+      await service.update(RESTAURANT_ID, uuid, { imageUrls: [legacy, FRONT], imageUrl: FRONT });
+
+      expect(store.rows[0]).toMatchObject({ imageUrls: [legacy, FRONT], imageUrl: FRONT });
+    });
+  });
+
   describe('remove', () => {
     it('soft-deletes the dish', async () => {
       const { uuid } = await service.create(RESTAURANT_ID, dishInput());

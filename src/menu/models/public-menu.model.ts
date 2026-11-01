@@ -58,6 +58,9 @@ export class PublicMenuDish {
   @Field(() => String, { nullable: true })
   imageUrl: string | null;
 
+  @Field(() => [String], { description: 'Every photo of the dish, the main one (imageUrl) first' })
+  imageUrls: string[];
+
   @Field(() => String, { nullable: true, description: '.glb model (Android and web viewer)' })
   modelGlbUrl: string | null;
 

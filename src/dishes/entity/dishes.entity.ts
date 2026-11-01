@@ -64,8 +64,13 @@ export class Dish {
   price: number;
 
   @Column({ name: 'image_url', type: 'varchar', length: COLUMN_LENGTH.URL, nullable: true })
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: 'Main photo: one of imageUrls (null when there is none)' })
   imageUrl: string | null;
+
+  // The photo gallery in the owner's order; `imageUrl` is always one of them.
+  @Column({ name: 'image_urls', type: 'text', array: true, default: () => "'{}'" })
+  @Field(() => [String], { description: 'Photos in the owner order (at most 5); the main one is imageUrl' })
+  imageUrls: string[];
 
   // .glb model: Android Scene Viewer and the web viewer.
   @Column({

@@ -21,6 +21,13 @@ import type { DishesFilterInput } from '../dto/dishes-filter.input.js';
 import type { UpdateDishInput } from '../dto/update-dish.input.js';
 import { Dish } from '../entity/dishes.entity.js';
 import type { PaginatedDishes } from '../models/paginated-dishes.model.js';
+import {
+  EMPTY_DISH_PHOTOS,
+  listNewPhotoUrls,
+  readDishPhotos,
+  resolveDishPhotos,
+  type DishPhotos,
+} from '../utils/dish-photos.js';
 import { DishOptionsService } from './dish_options.service.js';
 
 export interface DishMenuCounts {
@@ -36,6 +43,7 @@ const REQUIRED_FIELDS = [
   'price',
   'isAvailable',
   'sortOrder',
+  'imageUrls',
 ] as const satisfies readonly (keyof UpdateDishInput)[];
 
 // Menu order; name and id break ties so pages never shuffle.
@@ -74,11 +82,25 @@ export class DishesService {
   }
 
   /**
+   * The gallery after this change (see resolveDishPhotos for the rules). Only
+   * the photos not stored yet must be https or our own stored files.
+   */
+  private resolvePhotos(current: DishPhotos, args: Pick<CreateDishInput, 'imageUrl' | 'imageUrls'>): DishPhotos {
+    const photos = resolveDishPhotos(current, args);
+    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+    if (listNewPhotoUrls(current, photos).some((url) => !isAllowed(url))) {
+      throw new BadRequestException(DISH_MESSAGES.PHOTO_URL_NOT_ALLOWED);
+    }
+    return photos;
+  }
+
+  /**
    * Creates the dish in a category of the restaurant together with its
    * options and items, in one transaction: an invalid option leaves no dish.
    */
   async create(restaurantId: number, args: CreateDishInput): Promise<SuccessReponse> {
     this.assertModelUrlsAllowed([args.modelGlbUrl, args.modelUsdzUrl]);
+    const photos = this.resolvePhotos(EMPTY_DISH_PHOTOS, args);
     const category = await this.categoriesService.findByUuid(restaurantId, args.categoryUuid);
     const uuid = uuidv4();
     const slug = args.slug
@@ -96,7 +118,8 @@ export class DishesService {
           slug,
           description: args.description ?? null,
           price: args.price,
-          imageUrl: args.imageUrl ?? null,
+          imageUrl: photos.imageUrl,
+          imageUrls: photos.imageUrls,
           modelGlbUrl: args.modelGlbUrl ?? null,
           modelUsdzUrl: args.modelUsdzUrl ?? null,
           isAvailable: args.isAvailable ?? true,
@@ -168,6 +191,7 @@ export class DishesService {
       args.modelGlbUrl !== dish.modelGlbUrl ? args.modelGlbUrl : undefined,
       args.modelUsdzUrl !== dish.modelUsdzUrl ? args.modelUsdzUrl : undefined,
     ]);
+    const photos = this.resolvePhotos(readDishPhotos(dish), args);
     const category = await this.resolveTargetCategory(restaurantId, dish, args.categoryUuid);
     const slug = args.slug ?? dish.slug;
     if (slug !== dish.slug || category.id !== dish.categoryId) {
@@ -175,7 +199,7 @@ export class DishesService {
     }
 
     const hadModel = dish.modelGlbUrl !== null || dish.modelUsdzUrl !== null;
-    const merged = this.dishRepo.merge(dish, args, { slug, categoryId: category.id, category });
+    const merged = this.dishRepo.merge(dish, args, { ...photos, slug, categoryId: category.id, category });
     const hasModel = merged.modelGlbUrl !== null || merged.modelUsdzUrl !== null;
 
     await runInTransaction(this.dataSource, async (manager) => {

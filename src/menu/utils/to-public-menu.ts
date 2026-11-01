@@ -2,6 +2,7 @@ import type { Category } from '../../categories/categories.entity.js';
 import type { DishOptionItem } from '../../dishes/entity/dish_option_items.entity.js';
 import type { DishOption } from '../../dishes/entity/dish_options.entity.js';
 import type { Dish } from '../../dishes/entity/dishes.entity.js';
+import { orderMainFirst, readDishPhotos } from '../../dishes/utils/dish-photos.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
 import type {
   PublicMenu,
@@ -36,6 +37,7 @@ const toPublicMenuDish = (dish: Dish, isArActive: boolean): PublicMenuDish => ({
   description: dish.description,
   price: dish.price,
   imageUrl: dish.imageUrl,
+  imageUrls: orderMainFirst(readDishPhotos(dish)),
   modelGlbUrl: isArActive ? dish.modelGlbUrl : null,
   modelUsdzUrl: isArActive ? dish.modelUsdzUrl : null,
   isAvailable: dish.isAvailable,
