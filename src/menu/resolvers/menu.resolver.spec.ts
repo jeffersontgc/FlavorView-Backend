@@ -17,7 +17,8 @@ describe('MenuResolver', () => {
   });
 
   it('serves the menu index without a session, under its own tighter rate limit', () => {
-    const handler = MenuResolver.prototype.publicMenuSlugs;
+    const handlerName: keyof MenuResolver = 'publicMenuSlugs';
+    const handler = MenuResolver.prototype[handlerName];
 
     expect(reflector.get<boolean>(IS_PUBLIC_KEY, handler)).toBe(true);
     expect(reflector.get<number>(THROTTLER_LIMIT_KEY, handler)).toBe(PUBLIC_MENU_INDEX.THROTTLE.limit);
