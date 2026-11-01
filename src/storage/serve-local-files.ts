@@ -58,6 +58,9 @@ export const serveLocalFiles = (app: NestExpressApplication): void => {
       response.setHeader('Cache-Control', IMMUTABLE_CACHE_CONTROL);
       // The web apps load models from another origin (helmet defaults to same-origin).
       response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      // `*` rather than an allowlist: the files are public and immutable, the
+      // browsers fetch them without credentials (model-viewer), and `*` keeps
+      // credentialed reads out while any web app domain (previews included) works.
       response.setHeader('Access-Control-Allow-Origin', '*');
     },
   });

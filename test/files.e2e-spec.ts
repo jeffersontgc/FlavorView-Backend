@@ -7,6 +7,7 @@ import { createE2eApp, resetE2eState } from './support/e2e-app.js';
 import { E2E_STORAGE_DIR } from './support/e2e-env.js';
 
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const WEB_APP_ORIGIN = 'https://flavorview-menu.vercel.app';
 
 describe('Local file storage served at /files (e2e)', () => {
   let app: NestExpressApplication;
@@ -45,9 +46,10 @@ describe('Local file storage served at /files (e2e)', () => {
   ])(
     'serves %s as %s, immutable and loadable from other origins',
     async (file, contentType) => {
-      const response = await request(app.getHttpServer()).get(
-        `/files/scans/${scanUuid}/${file}`,
-      );
+      // A browser on a web app's domain (model-viewer fetches the model with CORS, without credentials)
+      const response = await request(app.getHttpServer())
+        .get(`/files/scans/${scanUuid}/${file}`)
+        .set('Origin', WEB_APP_ORIGIN);
 
       expect(response.status).toBe(200);
       expect(response.headers['content-type']).toContain(contentType);
@@ -55,6 +57,7 @@ describe('Local file storage served at /files (e2e)', () => {
       expect(response.headers['cross-origin-resource-policy']).toBe(
         'cross-origin',
       );
+      expect(response.headers['access-control-allow-origin']).toBe('*');
     },
   );
 
