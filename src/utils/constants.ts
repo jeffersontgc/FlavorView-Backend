@@ -79,6 +79,7 @@ export const RESTAURANT_MESSAGES = {
   SLUG_TAKEN: 'Slug already in use by another restaurant',
   CURRENCY_NOT_SUPPORTED:
     'The main currency must be one of the supported currencies',
+  IMAGE_URL_NOT_ALLOWED: 'Logo and cover URLs must use https or point to the FlavorView file storage',
 } as const;
 
 // Characters of the uuid appended to a generated slug that is already taken.
@@ -141,6 +142,10 @@ export const DISH_LIMITS = {
   // Photos of the dish gallery; one of them is the main photo (`image_url`).
   MAX_PHOTOS: 5,
 } as const;
+
+// Images and models may also come from our own storage, which is plain http on localhost in development:
+// the services then check that a non-https URL is under the storage base (FileStorage.isPublicUrl).
+export const STORED_OR_HTTPS_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
 
 // Public URL of a 3D model: the file extension tells the viewer the format.
 export const MODEL_URL_PATTERNS = {
@@ -434,4 +439,44 @@ export const MODEL_PROCESSING = {
   WORKER_USD_SOURCE_TIMEOUT_MS: 60 * SECOND_MS,
   // A runaway model exhausts the worker's heap, not the API's (MODEL_WORKER_MAX_HEAP_MB).
   WORKER_MAX_HEAP_MB: 2048,
+} as const;
+
+/**
+ * Restaurant images (logo, cover, dish photos) uploaded through POST /uploads/images.
+ * - MAX_BYTES: the raw file (multer answers 413 above it). The admin crops and
+ *   encodes in the browser, so only the no-JS path sends originals this large.
+ * - MAX_INPUT_PIXELS: refuses decompression bombs before sharp allocates them
+ *   (a 48 MP phone photo still fits).
+ * - Every stored image is WebP at exactly its kind's size (IMAGE_UPLOAD_SIZES).
+ */
+export const IMAGE_UPLOAD = {
+  MAX_BYTES: 10 * 1024 * 1024,
+  MAX_INPUT_PIXELS: 50_000_000,
+  FIELD_NAME: 'file',
+  CONTENT_TYPE: 'image/webp',
+  EXTENSION: 'webp',
+  WEBP_QUALITY: 82,
+} as const;
+
+// Mirrors web-fe packages/utils/restaurant-image-specs.ts (the single source the forms show).
+export const IMAGE_UPLOAD_SIZES = {
+  logo: { width: 1024, height: 1024 },
+  cover: { width: 1920, height: 1080 },
+  dish: { width: 1600, height: 1200 },
+} as const;
+
+export const IMAGE_UPLOAD_THROTTLER = 'image-uploads';
+
+// Per user: owners behind one admin server do not share it.
+export const IMAGE_UPLOAD_THROTTLE = { limit: 30, ttl: 60_000 } as const;
+
+export const IMAGE_UPLOAD_MESSAGES = {
+  FILE_REQUIRED: 'An image file is required',
+  TOO_LARGE: `The image must be at most ${IMAGE_UPLOAD.MAX_BYTES / (1024 * 1024)} MB`,
+  UNSUPPORTED_FORMAT: 'The image must be a JPEG, PNG or WebP file',
+  FORMAT_MISMATCH: 'The file content does not match its declared type',
+  UNREADABLE: 'The image could not be read',
+  RESTAURANT_REQUIRED: 'restaurantUuid is required',
+  OTHER_RESTAURANT: 'Owners can only upload images for their own restaurant',
+  NO_RESTAURANT: 'The account has no restaurant',
 } as const;

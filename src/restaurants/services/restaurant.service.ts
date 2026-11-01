@@ -11,6 +11,7 @@ import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import { Dish } from '../../dishes/entity/dishes.entity.js';
 import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
+import { FileStorage } from '../../storage/file-storage.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
 import { type Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { assertNoNullFields } from '../../utils/helpers.js';
@@ -39,6 +40,8 @@ const REQUIRED_FIELDS = [
 // A restaurant is "active" when switched on and its owner is active; any other one is "inactive".
 const ACTIVE_CONDITION = 'restaurant.isActive = true AND restaurant.status = :active';
 
+const HTTPS_PREFIX = 'https://';
+
 // A menu in the public index (sitemap): its link, its latest change and its cover.
 export type ServingMenuRef = { slug: string; updatedAt: Date; coverImageUrl: string | null };
 
@@ -60,7 +63,16 @@ export class RestaurantService {
     private readonly dishRepo: Repository<Dish>,
     private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
+    private readonly storage: FileStorage,
   ) {}
+
+  // A logo or cover URL is https, or one of our own stored images (http on localhost in development).
+  private assertImageUrlsAllowed(args: Pick<UpdateRestaurantInput, 'logoUrl' | 'coverImageUrl'>): void {
+    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+    if ([args.logoUrl, args.coverImageUrl].some((url) => url && !isAllowed(url))) {
+      throw new BadRequestException(RESTAURANT_MESSAGES.IMAGE_URL_NOT_ALLOWED);
+    }
+  }
 
   /**
    * Creates the restaurant together with its owner account, in one
@@ -69,6 +81,7 @@ export class RestaurantService {
    */
   async create(args: CreateRestaurantInput): Promise<SuccessReponse> {
     const { owner, ...restaurantData } = args;
+    this.assertImageUrlsAllowed(restaurantData);
     assertCurrencySupported(restaurantData.currency, restaurantData.supportedCurrencies);
 
     const uuid = uuidv4();
@@ -234,6 +247,7 @@ export class RestaurantService {
     args: UpdateRestaurantInput,
   ): Promise<SuccessReponse> {
     assertNoNullFields(args, REQUIRED_FIELDS);
+    this.assertImageUrlsAllowed(args);
     const restaurant = await this.findByUuid(uuid);
 
     assertCurrencySupported(

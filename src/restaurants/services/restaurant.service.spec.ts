@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type FindOperator } from 'typeorm';
 import { validate as isUuid, v4 as uuidv4 } from 'uuid';
 import { Dish } from '../../dishes/entity/dishes.entity.js';
+import { FileStorage } from '../../storage/file-storage.js';
 import { UsersService } from '../../users/services/users.service.js';
 import {
   RESTAURANT_MESSAGES,
@@ -124,6 +125,9 @@ describe('RestaurantService', () => {
 
   const dishRepository = { createQueryBuilder: vi.fn() };
 
+  // Our own storage: plain http on localhost, as in development.
+  const storage = { isPublicUrl: (url: string) => url.startsWith('http://localhost:3000/files/') };
+
   // Restaurant created through the service plus the owner the users mock answers with.
   const givenRestaurantWithOwner = async () => {
     await service.create(baseInput);
@@ -144,9 +148,32 @@ describe('RestaurantService', () => {
         { provide: getRepositoryToken(Dish), useValue: dishRepository },
         { provide: DataSource, useValue: store.dataSource },
         { provide: UsersService, useValue: usersService },
+        { provide: FileStorage, useValue: storage },
       ],
     }).compile();
     service = moduleRef.get(RestaurantService);
+  });
+
+  describe('logo and cover URLs', () => {
+    it('accepts an image stored by our own storage, even over http in development', async () => {
+      const { uuid } = await service.create({
+        ...baseInput,
+        logoUrl: 'http://localhost:3000/files/restaurants/r/logo/a.webp',
+        coverImageUrl: 'https://cdn.example.com/cover.jpg',
+      });
+
+      expect(store.rows[0]).toMatchObject({ uuid, logoUrl: 'http://localhost:3000/files/restaurants/r/logo/a.webp' });
+    });
+
+    it('refuses a plain http URL from another host', async () => {
+      await expect(service.create({ ...baseInput, coverImageUrl: 'http://evil.example/cover.jpg' })).rejects.toThrow(
+        new BadRequestException(RESTAURANT_MESSAGES.IMAGE_URL_NOT_ALLOWED),
+      );
+      const { restaurant } = await givenRestaurantWithOwner();
+      await expect(service.update(restaurant.uuid, { logoUrl: 'http://evil.example/logo.png' })).rejects.toThrow(
+        new BadRequestException(RESTAURANT_MESSAGES.IMAGE_URL_NOT_ALLOWED),
+      );
+    });
   });
 
   describe('create with its owner (transaction)', () => {

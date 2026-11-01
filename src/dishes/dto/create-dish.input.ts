@@ -25,6 +25,7 @@ import {
   MODEL_URL_PATTERNS,
   MONEY_COLUMN,
   MONEY_MAX,
+  STORED_OR_HTTPS_URL,
   UUID_VERSION,
 } from '../../utils/constants.js';
 import { SLUG_PATTERN } from '../../utils/utils.js';
@@ -32,10 +33,6 @@ import { CreateDishOptionInput } from './create-dish-option.input.js';
 
 const trimText = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
-
-// Photos and models may also come from our own storage, which is plain http on localhost in development:
-// the service then checks that a non-https URL is under the storage base.
-const STORED_OR_HTTPS_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
 
 /**
  * A dish of the owner's restaurant. The category is chosen by uuid and must

@@ -31,6 +31,7 @@ import { MenuModule } from './menu/menu.module.js';
 import { MenuStatsModule } from './menu-stats/menu-stats.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 import { RolesModule } from './roles/roles.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
 import { THROTTLE_LIMITS } from './utils/constants.js';
 
@@ -87,6 +88,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ConsoleModule,
     MenuStatsModule,
     HealthModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [

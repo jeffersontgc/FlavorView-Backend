@@ -9,6 +9,7 @@ const CONTENT_TYPES_BY_EXTENSION: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.usdz': 'model/vnd.usdz+zip',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
 };
 
 // Capture photos belong to the pipeline: never served. Either separator

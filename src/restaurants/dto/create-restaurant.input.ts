@@ -26,6 +26,7 @@ import {
   COLUMN_LENGTH,
   EXCHANGE_RATE_COLUMN,
   EXCHANGE_RATE_MAX,
+  STORED_OR_HTTPS_URL,
 } from '../../utils/constants.js';
 import { Currency } from '../../utils/enums/restaurants.js';
 import { HEX_COLOR_PATTERN, SLUG_PATTERN } from '../../utils/utils.js';
@@ -52,13 +53,13 @@ export class CreateRestaurantInput {
   slug?: string;
 
   @IsOptional()
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsUrl(STORED_OR_HTTPS_URL)
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true })
   logoUrl?: string;
 
   @IsOptional()
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsUrl(STORED_OR_HTTPS_URL)
   @MaxLength(COLUMN_LENGTH.URL)
   @Field(() => String, { nullable: true })
   coverImageUrl?: string;
