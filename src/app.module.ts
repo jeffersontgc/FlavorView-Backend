@@ -26,6 +26,7 @@ import { DishScansModule } from './dish-scans/dish-scans.module.js';
 import { ConsoleModule } from './console/console.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DishesModule } from './dishes/dishes.module.js';
+import { HealthModule } from './health/health.module.js';
 import { MenuModule } from './menu/menu.module.js';
 import { MenuStatsModule } from './menu-stats/menu-stats.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
@@ -85,6 +86,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MenuModule,
     ConsoleModule,
     MenuStatsModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [

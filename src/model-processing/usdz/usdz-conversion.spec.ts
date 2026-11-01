@@ -79,7 +79,7 @@ describe.skipIf(!hasUsdRuntime)(
       io = await createGltfIo();
       workDir = await mkdtemp(join(tmpdir(), 'usdz-conversion-spec-'));
       converter = new PythonUsdzConverter(
-        { usdPythonBin: PYTHON_BIN },
+        { ...modelProcessingConfig(), usdPythonBin: PYTHON_BIN },
         inProcessRunner,
       );
     });

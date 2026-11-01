@@ -20,7 +20,9 @@ export const storageConfig = registerAs('storage', () => ({
   s3: {
     endpoint: process.env.S3_ENDPOINT?.trim() || undefined,
     region: process.env.S3_REGION?.trim() || 'auto',
-    bucket: process.env.S3_BUCKET ?? '',
+    // Public bucket (models) and private bucket (scan photos).
+    bucket: process.env.S3_BUCKET?.trim() ?? '',
+    privateBucket: process.env.S3_PRIVATE_BUCKET?.trim() ?? '',
     accessKeyId: process.env.S3_ACCESS_KEY_ID ?? '',
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? '',
     publicBaseUrl: trimTrailingSlashes(process.env.S3_PUBLIC_BASE_URL ?? ''),

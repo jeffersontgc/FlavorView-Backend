@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { buildZip } from '../../../test/support/zip-fixtures.js';
 import { MODEL_PROCESSING } from '../../utils/constants.js';
+import { modelProcessingConfig } from '../model-processing.config.js';
 import { ModelProcessingError } from '../model-processing.error.js';
 import type { ModelWorkerRunner } from '../worker/model-worker-runner.js';
 import { PythonUsdzConverter } from './python-usdz-converter.js';
@@ -67,7 +68,7 @@ describe('PythonUsdzConverter (mocked packager)', () => {
   beforeEach(() => {
     runFile.mockReset();
     converter = new PythonUsdzConverter(
-      { usdPythonBin: PYTHON_BIN },
+      { ...modelProcessingConfig(), usdPythonBin: PYTHON_BIN },
       workerRunner as unknown as ModelWorkerRunner,
     );
   });

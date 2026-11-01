@@ -23,3 +23,10 @@ export const resolveKeyPath = (rootDir: string, key: string): string => {
   }
   return target;
 };
+
+// Folder of the files that are never public (scan capture photos): the local
+// driver refuses to serve it and the S3 driver keeps it in the private bucket.
+export const PRIVATE_KEY_SEGMENT = 'photos';
+
+export const isPrivateStorageKey = (key: string): boolean =>
+  key.split('/').includes(PRIVATE_KEY_SEGMENT);

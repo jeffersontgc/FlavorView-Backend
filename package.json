@@ -28,6 +28,7 @@
     "migration:show": "nest build && node --env-file=.env ./node_modules/typeorm/cli.js migration:show -d dist/database/data-source.js",
     "seed:run": "nest build && node --env-file=.env dist/database/seed.js",
     "seed:run:prod": "node dist/database/seed.js",
+    "seed:run:supabase": "nest build && node --env-file=.env.supabase dist/database/seed.js",
     "fixtures:plate": "node scripts/generate-plate-fixture.ts"
   },
   "dependencies": {

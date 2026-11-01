@@ -1,0 +1,82 @@
+# Render Blueprint: the FlavorView API as ONE free web service (testing only).
+# Step-by-step guide: docs/deploy/render-supabase.md
+#
+# - Build: yarn 1 with the frozen lockfile (devDependencies included: the Nest
+#   CLI compiles), then the Python runtime of the USDZ converter (usd-core),
+#   installed next to the app because the native Node runtime ships python3 and
+#   pip (https://render.com/docs/native-runtimes).
+# - Start: pending migrations first, then the API on Render's PORT.
+# - Free instances have no Shell, no pre-deploy command and no disk
+#   (https://render.com/docs/free): migrations run in the start command and
+#   files live in Supabase Storage.
+services:
+  - type: web
+    name: flavorview-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: >-
+      yarn install --frozen-lockfile --production=false &&
+      yarn build &&
+      python3 -m pip install --no-cache-dir --disable-pip-version-check
+      --target .python-packages -r src/model-processing/usdz/requirements.txt
+    startCommand: >-
+      node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js &&
+      PYTHONPATH="$PWD/.python-packages" node dist/main.js
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # --- Runtime ---
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # --- Database (Supabase, Supavisor session pooler on port 5432) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: DB_POOL_MAX
+        value: "3"
+      # --- Auth and BFF ---
+      - key: ACCESS_TOKEN_SECRET
+        sync: false
+      - key: REFRESH_TOKEN_SECRET
+        sync: false
+      - key: FLAVORVIEW_INTERNAL_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # --- Files (Supabase Storage through its S3 endpoint) ---
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        value: models
+      - key: S3_PRIVATE_BUCKET
+        value: scan-photos
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_PUBLIC_BASE_URL
+        sync: false
+      # --- 3D scans (KIRI Engine) ---
+      - key: PHOTOGRAMMETRY_PROVIDER
+        sync: false
+      - key: KIRI_API_KEY
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: KIRI_WEBHOOK_SECRET
+        sync: false
+      # --- 512 MB instance: one scan and one model worker at a time ---
+      - key: SCAN_WORKER_CLAIM_BATCH_SIZE
+        value: "1"
+      - key: MODEL_WORKER_MAX_CONCURRENT_JOBS
+        value: "1"
+      - key: MODEL_WORKER_MAX_HEAP_MB
+        value: "256"

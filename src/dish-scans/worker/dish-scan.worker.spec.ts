@@ -1,13 +1,14 @@
 import { Test } from '@nestjs/testing';
 import { PhotogrammetryProvider } from '../../photogrammetry/photogrammetry-provider.js';
 import { photogrammetryConfig } from '../../photogrammetry/photogrammetry.config.js';
-import { DISH_SCAN_WORKER } from '../../utils/constants.js';
 import type { DishScan } from '../dish-scans.entity.js';
 import { DishScanPipeline } from './dish-scan-pipeline.service.js';
 import { DishScanQueueRepository } from './dish-scan-queue.repository.js';
 import { DishScanWorker } from './dish-scan.worker.js';
 
 const CLAIMED = [{ id: 1 }, { id: 2 }] as DishScan[];
+// SCAN_WORKER_CLAIM_BATCH_SIZE as set on a small instance.
+const CLAIM_BATCH_SIZE = 1;
 
 describe('DishScanWorker.tick', () => {
   const queue = {
@@ -22,7 +23,13 @@ describe('DishScanWorker.tick', () => {
         { provide: DishScanQueueRepository, useValue: queue },
         { provide: DishScanPipeline, useValue: pipeline },
         { provide: PhotogrammetryProvider, useValue: { name: 'fake' } },
-        { provide: photogrammetryConfig.KEY, useValue: { isWorkerEnabled } },
+        {
+          provide: photogrammetryConfig.KEY,
+          useValue: {
+            isWorkerEnabled,
+            workerClaimBatchSize: CLAIM_BATCH_SIZE,
+          },
+        },
       ],
     }).compile();
     return moduleRef.get(DishScanWorker);
@@ -32,15 +39,12 @@ describe('DishScanWorker.tick', () => {
     vi.clearAllMocks();
   });
 
-  it('claims a batch for its own provider and runs every claimed scan', async () => {
+  it('claims the configured batch for its own provider and runs every claimed scan', async () => {
     const worker = await compile(true);
 
     await worker.tick();
 
-    expect(queue.claimDueScans).toHaveBeenCalledWith(
-      DISH_SCAN_WORKER.CLAIM_BATCH_SIZE,
-      'fake',
-    );
+    expect(queue.claimDueScans).toHaveBeenCalledWith(CLAIM_BATCH_SIZE, 'fake');
     expect(pipeline.run.mock.calls.map(([scan]) => scan.id)).toEqual([1, 2]);
   });
 

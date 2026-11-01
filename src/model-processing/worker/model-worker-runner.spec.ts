@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { MODEL_PROCESSING } from '../../utils/constants.js';
+import type { ModelProcessingConfig } from '../model-processing.config.js';
 import { ModelProcessingError } from '../model-processing.error.js';
 import type {
   ModelWorkerJob,
@@ -40,6 +41,12 @@ vi.mock('node:worker_threads', async () => {
 
 const OPTIMIZED = new Uint8Array([7, 7, 7]);
 
+const CONFIG: ModelProcessingConfig = {
+  usdPythonBin: 'python3',
+  workerMaxConcurrentJobs: MODEL_PROCESSING.WORKER_MAX_CONCURRENT_JOBS,
+  workerMaxHeapMb: MODEL_PROCESSING.WORKER_MAX_HEAP_MB,
+};
+
 const answer = (index: number, result: ModelWorkerResult): void => {
   workers[index].emit('message', result);
 };
@@ -61,7 +68,7 @@ describe('ModelWorkerRunner (mocked worker threads)', () => {
 
   beforeEach(() => {
     workers.length = 0;
-    runner = new ModelWorkerRunner();
+    runner = new ModelWorkerRunner(CONFIG);
   });
 
   afterEach(() => {
@@ -191,5 +198,24 @@ describe('ModelWorkerRunner (mocked worker threads)', () => {
     answer(2, { ok: true, kind: 'optimize', glb: OPTIMIZED });
 
     await expect(Promise.all([second, third])).resolves.toHaveLength(2);
+  });
+
+  it('honours a small-instance config: one worker at a time, with its heap cap', async () => {
+    const smallRunner = new ModelWorkerRunner({
+      ...CONFIG,
+      workerMaxConcurrentJobs: 1,
+      workerMaxHeapMb: 256,
+    });
+    const jobs = [0, 1].map(() => smallRunner.optimize(Buffer.from([1]), 27));
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(workers).toHaveLength(1);
+    expect(workers[0].options.resourceLimits.maxOldGenerationSizeMb).toBe(256);
+
+    answer(0, { ok: true, kind: 'optimize', glb: OPTIMIZED });
+    await vi.waitFor(() => expect(workers).toHaveLength(2));
+    answer(1, { ok: true, kind: 'optimize', glb: OPTIMIZED });
+
+    await expect(Promise.all(jobs)).resolves.toHaveLength(2);
   });
 });

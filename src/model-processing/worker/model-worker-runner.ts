@@ -1,7 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { MODEL_PROCESSING } from '../../utils/constants.js';
+import { modelProcessingConfig } from '../model-processing.config.js';
 import {
   MODEL_PROCESSING_ERROR_CODES,
   ModelProcessingError,
@@ -41,8 +43,8 @@ const toTransferableCopy = (data: Buffer): Uint8Array<ArrayBuffer> =>
 /**
  * Runs the CPU-heavy model steps (optimize, USD layer) in a worker thread,
  * one thread per job, so the API event loop never blocks on them:
- * - at most MODEL_PROCESSING.WORKER_MAX_CONCURRENT_JOBS threads at a time
- *   (the rest wait for a slot);
+ * - at most `workerMaxConcurrentJobs` threads at a time (the rest wait for
+ *   a slot), each with a heap of `workerMaxHeapMb`;
  * - the input is transferred, not copied, and so is the answer;
  * - a timeout terminates the thread; a crash, an out-of-memory or a timeout
  *   rejects with WORKER_FAILED (retryable), never takes the API down.
@@ -52,6 +54,11 @@ export class ModelWorkerRunner {
   private readonly logger = new Logger(ModelWorkerRunner.name);
   private runningJobs = 0;
   private readonly waitingJobs: Array<() => void> = [];
+
+  constructor(
+    @Inject(modelProcessingConfig.KEY)
+    private readonly config: ConfigType<typeof modelProcessingConfig>,
+  ) {}
 
   async optimize(glb: Buffer, plateDiameterCm: number): Promise<Buffer> {
     const input = toTransferableCopy(glb);
@@ -108,7 +115,7 @@ export class ModelWorkerRunner {
         workerData: job,
         transferList,
         resourceLimits: {
-          maxOldGenerationSizeMb: MODEL_PROCESSING.WORKER_MAX_HEAP_MB,
+          maxOldGenerationSizeMb: this.config.workerMaxHeapMb,
         },
       });
       const settle = (outcome: () => void): void => {
@@ -147,7 +154,7 @@ export class ModelWorkerRunner {
   }
 
   private async acquireSlot(): Promise<void> {
-    if (this.runningJobs < MODEL_PROCESSING.WORKER_MAX_CONCURRENT_JOBS) {
+    if (this.runningJobs < this.config.workerMaxConcurrentJobs) {
       this.runningJobs++;
       return;
     }

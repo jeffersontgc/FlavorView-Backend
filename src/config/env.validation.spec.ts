@@ -17,11 +17,59 @@ const BASE_ENV = {
 
 const S3_ENV = {
   STORAGE_DRIVER: 's3',
-  S3_BUCKET: 'flavorview',
+  S3_BUCKET: 'models',
+  S3_PRIVATE_BUCKET: 'scan-photos',
   S3_ACCESS_KEY_ID: 'key-id',
   S3_SECRET_ACCESS_KEY: 'key-secret',
-  S3_PUBLIC_BASE_URL: 'https://files.flavorview.app',
+  S3_PUBLIC_BASE_URL:
+    'https://project-ref.supabase.co/storage/v1/object/public/models',
 };
+
+const DATABASE_URL =
+  'postgresql://postgres.project-ref:db-password-placeholder@aws-0-us-east-1.pooler.supabase.com:5432/postgres';
+
+const {
+  POSTGRES_HOST: _host,
+  POSTGRES_PORT: _port,
+  POSTGRES_USER: _user,
+  POSTGRES_PASSWORD: _password,
+  POSTGRES_DB: _db,
+  ...WITHOUT_POSTGRES
+} = BASE_ENV;
+
+describe('envValidationSchema (database)', () => {
+  it('accepts DATABASE_URL instead of the POSTGRES_* fields, with TLS and a small pool', () => {
+    const { error } = envValidationSchema.validate({
+      ...WITHOUT_POSTGRES,
+      DATABASE_URL,
+      DB_SSL: 'true',
+      DB_POOL_MAX: '3',
+    });
+
+    expect(error).toBeUndefined();
+  });
+
+  it('names the missing POSTGRES_* fields when there is no DATABASE_URL', () => {
+    expect(
+      envValidationSchema.validate({ ...WITHOUT_POSTGRES, POSTGRES_HOST: 'db' })
+        .error?.message,
+    ).toContain(
+      'Without DATABASE_URL the API requires POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB',
+    );
+  });
+
+  it('refuses a non-postgres DATABASE_URL without echoing it', () => {
+    const url = 'mysql://user:secret-value@host/db';
+    const message = errorOf({ DATABASE_URL: url });
+
+    expect(message).toContain('DATABASE_URL');
+    expect(message).not.toContain('secret-value');
+  });
+
+  it('refuses a DB_SSL other than true or false', () => {
+    expect(errorOf({ DB_SSL: 'yes' })).toContain('DB_SSL');
+  });
+});
 
 const errorOf = (env: Record<string, string>): string | undefined =>
   envValidationSchema.validate({ ...BASE_ENV, ...env }, { abortEarly: false })
@@ -57,6 +105,28 @@ describe('envValidationSchema (scan settings)', () => {
     expect(
       errorOf({ ...S3_ENV, S3_BUCKET: '', S3_SECRET_ACCESS_KEY: '' }),
     ).toContain('STORAGE_DRIVER=s3 requires S3_BUCKET, S3_SECRET_ACCESS_KEY');
+    expect(errorOf({ ...S3_ENV, S3_PRIVATE_BUCKET: '' })).toContain(
+      'STORAGE_DRIVER=s3 requires S3_PRIVATE_BUCKET',
+    );
+  });
+
+  it('refuses one bucket for both models and photos (the photos must stay private)', () => {
+    expect(errorOf({ ...S3_ENV, S3_PRIVATE_BUCKET: 'models' })).toContain(
+      'S3_PRIVATE_BUCKET must differ from S3_BUCKET',
+    );
+  });
+
+  it('accepts the small-instance worker limits and refuses a zero', () => {
+    expect(
+      errorOf({
+        SCAN_WORKER_CLAIM_BATCH_SIZE: '1',
+        MODEL_WORKER_MAX_CONCURRENT_JOBS: '1',
+        MODEL_WORKER_MAX_HEAP_MB: '256',
+      }),
+    ).toBeUndefined();
+    expect(errorOf({ MODEL_WORKER_MAX_CONCURRENT_JOBS: '0' })).toContain(
+      'MODEL_WORKER_MAX_CONCURRENT_JOBS',
+    );
   });
 
   it('requires a webhook secret when the API has a public URL', () => {

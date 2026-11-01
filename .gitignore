@@ -60,3 +60,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Local file storage (scan photos and models)
 /storage
+
+# Supabase credentials used only to seed the hosted database from this PC
+.env.supabase
+
+# Python packages of the USDZ converter installed by the Render build
+/.python-packages

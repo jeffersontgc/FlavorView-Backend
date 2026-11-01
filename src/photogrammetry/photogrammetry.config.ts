@@ -1,4 +1,5 @@
 import { registerAs } from '@nestjs/config';
+import { DISH_SCAN_WORKER } from '../utils/constants.js';
 
 export type PhotogrammetryProviderName = 'kiri' | 'fake';
 
@@ -35,6 +36,11 @@ export const photogrammetryConfig = registerAs('photogrammetry', () => {
     },
     // Off on API replicas that must not process scans.
     isWorkerEnabled: process.env.SCAN_WORKER_ENABLED !== 'false',
+    // Scans claimed per tick: 1 on a small instance keeps one scan in memory.
+    workerClaimBatchSize: Number(
+      process.env.SCAN_WORKER_CLAIM_BATCH_SIZE ??
+        DISH_SCAN_WORKER.CLAIM_BATCH_SIZE,
+    ),
   };
 });
 

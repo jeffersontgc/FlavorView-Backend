@@ -34,7 +34,7 @@ export class DishScanWorker {
     this.isTicking = true;
     try {
       const scans = await this.queue.claimDueScans(
-        DISH_SCAN_WORKER.CLAIM_BATCH_SIZE,
+        this.config.workerClaimBatchSize,
         this.provider.name,
       );
       await Promise.all(scans.map((scan) => this.pipeline.run(scan)));

@@ -8,16 +8,25 @@ import {
   S3ServiceException,
 } from '@aws-sdk/client-s3';
 import type { MockInstance } from 'vitest';
-import { IMMUTABLE_CACHE_CONTROL, S3Storage } from './s3.storage.js';
+import {
+  IMMUTABLE_CACHE_CONTROL,
+  PRIVATE_CACHE_CONTROL,
+  S3Storage,
+} from './s3.storage.js';
 import type { StorageConfig } from './storage.config.js';
 
+// Supabase Storage: public `models` bucket, private `scan-photos` bucket.
+const PUBLIC_BASE_URL =
+  'https://project-ref.supabase.co/storage/v1/object/public/models';
+
 const CONFIG: StorageConfig['s3'] = {
-  endpoint: 'https://account.r2.cloudflarestorage.com',
-  region: 'auto',
-  bucket: 'flavorview',
+  endpoint: 'https://project-ref.storage.supabase.co/storage/v1/s3',
+  region: 'us-east-1',
+  bucket: 'models',
+  privateBucket: 'scan-photos',
   accessKeyId: 'test-key-id',
   secretAccessKey: 'test-secret',
-  publicBaseUrl: 'https://files.flavorview.app',
+  publicBaseUrl: PUBLIC_BASE_URL,
 };
 
 type SentCommand = { input: Record<string, any> };
@@ -50,19 +59,50 @@ describe('S3Storage (mocked client)', () => {
     vi.restoreAllMocks();
   });
 
-  it('uploads to the bucket with the content type and the immutable cache header', async () => {
-    send.mockResolvedValue({});
-    const body = Buffer.from('glb');
+  it.each([
+    ['scans/abc/model.glb', 'model/gltf-binary'],
+    ['scans/abc/model.usdz', 'model/vnd.usdz+zip'],
+  ])(
+    'uploads the model %s to the public bucket, typed and immutable',
+    async (key, contentType) => {
+      send.mockResolvedValue({});
+      const body = Buffer.from('model');
 
-    await storage.put('scans/abc/model.glb', body, 'model/gltf-binary');
+      await storage.put(key, body, contentType);
+
+      expect(sent(PutObjectCommand)[0].input).toEqual({
+        Bucket: 'models',
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: IMMUTABLE_CACHE_CONTROL,
+      });
+    },
+  );
+
+  it('uploads a scan photo to the private bucket, never cached as public', async () => {
+    send.mockResolvedValue({});
+    const body = Buffer.from('jpeg');
+
+    await storage.put('scans/abc/photos/0.jpg', body, 'image/jpeg');
 
     expect(sent(PutObjectCommand)[0].input).toEqual({
-      Bucket: 'flavorview',
-      Key: 'scans/abc/model.glb',
+      Bucket: 'scan-photos',
+      Key: 'scans/abc/photos/0.jpg',
       Body: body,
-      ContentType: 'model/gltf-binary',
-      CacheControl: IMMUTABLE_CACHE_CONTROL,
+      ContentType: 'image/jpeg',
+      CacheControl: PRIVATE_CACHE_CONTROL,
     });
+  });
+
+  it('deletes a scan folder from both buckets', async () => {
+    send.mockResolvedValue({ Contents: [], IsTruncated: false });
+
+    await storage.deletePrefix('scans/abc');
+
+    expect(
+      sent(ListObjectsV2Command).map((command) => command.input.Bucket),
+    ).toEqual(['models', 'scan-photos']);
   });
 
   it('reads an object body', async () => {
@@ -74,7 +114,7 @@ describe('S3Storage (mocked client)', () => {
       Buffer.from([1, 2, 3]),
     );
     expect(sent(GetObjectCommand)[0].input).toEqual({
-      Bucket: 'flavorview',
+      Bucket: 'scan-photos',
       Key: 'scans/abc/photos/0.jpg',
     });
   });
@@ -107,12 +147,12 @@ describe('S3Storage (mocked client)', () => {
 
     expect(sent(ListObjectsV2Command).map((command) => command.input)).toEqual([
       {
-        Bucket: 'flavorview',
+        Bucket: 'scan-photos',
         Prefix: 'scans/abc/photos/',
         ContinuationToken: undefined,
       },
       {
-        Bucket: 'flavorview',
+        Bucket: 'scan-photos',
         Prefix: 'scans/abc/photos/',
         ContinuationToken: 'page-2',
       },
@@ -141,7 +181,7 @@ describe('S3Storage (mocked client)', () => {
     expect(await storage.exists('scans/abc/model.glb')).toBe(true);
     expect(await storage.exists('scans/abc/model.usdz')).toBe(false);
     expect(sent(HeadObjectCommand)[0].input).toEqual({
-      Bucket: 'flavorview',
+      Bucket: 'models',
       Key: 'scans/abc/model.glb',
     });
   });
@@ -159,16 +199,24 @@ describe('S3Storage (mocked client)', () => {
     );
   });
 
-  it('builds public URLs on the public base and recognises only those', () => {
+  it('builds public URLs on the Supabase public base and recognises only those', () => {
     expect(storage.getPublicUrl('scans/abc/model.usdz')).toBe(
-      'https://files.flavorview.app/scans/abc/model.usdz',
+      `${PUBLIC_BASE_URL}/scans/abc/model.usdz`,
+    );
+    expect(storage.isPublicUrl(`${PUBLIC_BASE_URL}/scans/abc/model.glb`)).toBe(
+      true,
     );
     expect(
-      storage.isPublicUrl('https://files.flavorview.app/scans/abc/model.glb'),
-    ).toBe(true);
-    expect(
-      storage.isPublicUrl('https://files.flavorview.app.evil.com/model.glb'),
+      storage.isPublicUrl(
+        'https://project-ref.supabase.co/storage/v1/object/public/models-evil/model.glb',
+      ),
     ).toBe(false);
+  });
+
+  it('never builds a public URL for a scan photo', () => {
+    expect(() => storage.getPublicUrl('scans/abc/photos/0.jpg')).toThrow(
+      'Private storage key has no public URL',
+    );
   });
 
   it('refuses a malformed key before calling S3', async () => {

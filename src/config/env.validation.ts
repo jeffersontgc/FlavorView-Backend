@@ -18,12 +18,28 @@ const duration = Joi.string().custom((value: string, helpers) =>
 // custom rule below, which also keeps Joi's conditional syntax out of the way).
 const S3_REQUIRED_VARS = [
   'S3_BUCKET',
+  'S3_PRIVATE_BUCKET',
   'S3_ACCESS_KEY_ID',
   'S3_SECRET_ACCESS_KEY',
   'S3_PUBLIC_BASE_URL',
 ] as const;
 
 const optionalText = Joi.string().optional().allow('');
+
+// Local connection fields: required only without DATABASE_URL.
+const POSTGRES_REQUIRED_VARS = [
+  'POSTGRES_HOST',
+  'POSTGRES_PORT',
+  'POSTGRES_USER',
+  'POSTGRES_PASSWORD',
+  'POSTGRES_DB',
+] as const;
+
+const POSTGRES_URL_SCHEMES = ['postgres', 'postgresql'];
+
+const booleanFlag = Joi.string().valid('true', 'false').optional();
+
+const positiveInteger = Joi.number().integer().min(1).optional();
 
 // The webhook secret travels in the URL path: URL-safe and long enough not to
 // be guessed (`openssl rand -hex 32`).
@@ -37,12 +53,24 @@ type Env = Record<string, string | undefined>;
 // Cross-variable rules: each returns the error message, or null when valid.
 const crossVariableRules: ReadonlyArray<(env: Env) => string | null> = [
   (env) => {
+    if (env.DATABASE_URL) return null;
+    const missing = POSTGRES_REQUIRED_VARS.filter((name) => !env[name]);
+    return missing.length === 0
+      ? null
+      : `Without DATABASE_URL the API requires ${missing.join(', ')}`;
+  },
+  (env) => {
     if (env.STORAGE_DRIVER !== 's3') return null;
     const missing = S3_REQUIRED_VARS.filter((name) => !env[name]);
     return missing.length === 0
       ? null
       : `STORAGE_DRIVER=s3 requires ${missing.join(', ')}`;
   },
+  // Scan photos must never land in the public models bucket.
+  (env) =>
+    env.STORAGE_DRIVER === 's3' && env.S3_PRIVATE_BUCKET === env.S3_BUCKET
+      ? 'S3_PRIVATE_BUCKET must differ from S3_BUCKET (scan photos are private)'
+      : null,
   (env) =>
     env.PHOTOGRAMMETRY_PROVIDER === 'kiri' && !env.KIRI_API_KEY
       ? 'PHOTOGRAMMETRY_PROVIDER=kiri requires KIRI_API_KEY'
@@ -64,13 +92,25 @@ export const envValidationSchema = Joi.object({
     .default('development'),
   PORT: Joi.number().port().optional(),
   GRAPHQL_PLAYGROUND: Joi.string().valid('true', 'false').optional(),
-  POSTGRES_HOST: Joi.string().required(),
-  POSTGRES_PORT: Joi.number().port().required(),
-  POSTGRES_USER: Joi.string().required(),
-  POSTGRES_PASSWORD: Joi.string().required(),
-  POSTGRES_DB: Joi.string().required(),
-  POSTGRES_SSL: Joi.string().valid('true', 'false').optional(),
-  DB_POOL_MAX: Joi.number().integer().min(1).optional(),
+  // Hosted database (Supabase session pooler). Wins over POSTGRES_*.
+  DATABASE_URL: Joi.string()
+    .uri({ scheme: POSTGRES_URL_SCHEMES })
+    // The default messages could print the URL, which holds the password.
+    .messages({
+      'string.uri': '"DATABASE_URL" must be a postgres:// connection string',
+      'string.uriCustomScheme':
+        '"DATABASE_URL" must be a postgres:// connection string',
+    })
+    .optional()
+    .allow(''),
+  POSTGRES_HOST: optionalText,
+  POSTGRES_PORT: Joi.number().port().optional(),
+  POSTGRES_USER: optionalText,
+  POSTGRES_PASSWORD: optionalText,
+  POSTGRES_DB: optionalText,
+  POSTGRES_SSL: booleanFlag,
+  DB_SSL: booleanFlag,
+  DB_POOL_MAX: positiveInteger,
   ACCESS_TOKEN_SECRET: jwtSecret,
   // A different secret: a refresh token must never pass as an access token.
   REFRESH_TOKEN_SECRET: jwtSecret.invalid(Joi.ref('ACCESS_TOKEN_SECRET')),
@@ -93,7 +133,10 @@ export const envValidationSchema = Joi.object({
   STORAGE_LOCAL_PUBLIC_URL: Joi.string().optional().allow(''),
   S3_ENDPOINT: Joi.string().uri().optional().allow(''),
   S3_REGION: Joi.string().optional().allow(''),
+  // Public bucket of the scan models.
   S3_BUCKET: optionalText,
+  // Private bucket of the scan photos (keys with a `photos` segment).
+  S3_PRIVATE_BUCKET: optionalText,
   S3_ACCESS_KEY_ID: optionalText,
   S3_SECRET_ACCESS_KEY: optionalText,
   S3_PUBLIC_BASE_URL: Joi.string().uri().optional().allow(''),
@@ -112,7 +155,12 @@ export const envValidationSchema = Joi.object({
   FAKE_PROVIDER_FAIL: Joi.string().valid('0', '1').optional(),
   FAKE_PROVIDER_DOWNLOAD_FAILURES: Joi.number().integer().min(0).optional(),
   FAKE_PROVIDER_MODEL_PATH: optionalText,
-  SCAN_WORKER_ENABLED: Joi.string().valid('true', 'false').optional(),
+  SCAN_WORKER_ENABLED: booleanFlag,
+  // Scans claimed per worker tick (1 on a small instance).
+  SCAN_WORKER_CLAIM_BATCH_SIZE: positiveInteger,
+  // Model worker threads at a time, and the heap of each one.
+  MODEL_WORKER_MAX_CONCURRENT_JOBS: positiveInteger,
+  MODEL_WORKER_MAX_HEAP_MB: Joi.number().integer().min(64).optional(),
   // Python with usd-core for the USDZ converter (default py / python3).
   USD_PYTHON_BIN: optionalText,
   OBSERVE_APP_KEY: Joi.string().optional(),

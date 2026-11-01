@@ -39,6 +39,8 @@ export const getTestDatabaseName = (): string => {
  */
 export const buildE2eEnv = (): Record<string, string> => ({
   NODE_ENV: 'test',
+  // A hosted DATABASE_URL would win over the test database below.
+  DATABASE_URL: '',
   POSTGRES_DB: getTestDatabaseName(),
   PHOTOGRAMMETRY_PROVIDER: 'fake',
   KIRI_API_KEY: '',

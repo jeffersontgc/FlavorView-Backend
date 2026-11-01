@@ -2,6 +2,7 @@ import type { DatabaseConfig } from '../config/database.config.js';
 import { buildPostgresOptions } from './database-options.js';
 
 const config: DatabaseConfig = {
+  url: undefined,
   host: 'db.internal',
   port: 5433,
   username: 'app',
@@ -28,6 +29,16 @@ describe('buildPostgresOptions', () => {
       database: 'web_be',
       extra: { max: 7 },
     });
+  });
+
+  it('connects through DATABASE_URL alone when it is set', () => {
+    const url = 'postgresql://postgres.ref:pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres';
+    const options = buildPostgresOptions({ config: { ...config, url }, isProduction: true });
+
+    expect(options.url).toBe(url);
+    expect(options).not.toHaveProperty('host');
+    expect(options).not.toHaveProperty('password');
+    expect(options.extra).toMatchObject({ max: 7 });
   });
 
   it('enables TLS only when configured', () => {

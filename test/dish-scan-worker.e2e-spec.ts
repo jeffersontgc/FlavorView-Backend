@@ -63,6 +63,7 @@ const buildConfig = (
     modelPath: DEFAULT_FAKE_MODEL_PATH,
   },
   isWorkerEnabled: true,
+  workerClaimBatchSize: CLAIM_BATCH,
   ...overrides,
 });
 

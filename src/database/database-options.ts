@@ -6,6 +6,23 @@ import {
   MIGRATIONS_TABLE_NAME,
 } from '../utils/constants.js';
 
+type ConnectionTarget = Pick<
+  PostgresDataSourceOptions,
+  'url' | 'host' | 'port' | 'username' | 'password' | 'database'
+>;
+
+// A connection string carries every field: the POSTGRES_* ones are not mixed in.
+const buildConnectionTarget = (config: DatabaseConfig): ConnectionTarget =>
+  config.url
+    ? { url: config.url }
+    : {
+        host: config.host,
+        port: config.port,
+        username: config.username,
+        password: config.password,
+        database: config.database,
+      };
+
 export interface PostgresOptionsInput {
   config: DatabaseConfig;
   isProduction: boolean;
@@ -21,11 +38,9 @@ export const buildPostgresOptions = ({
   isProduction,
 }: PostgresOptionsInput): PostgresDataSourceOptions => ({
   type: 'postgres',
-  host: config.host,
-  port: config.port,
-  username: config.username,
-  password: config.password,
-  database: config.database,
+  ...buildConnectionTarget(config),
+  // Hosted servers (Supabase) present a certificate of their own CA, not in
+  // Node's store: the link is encrypted, the chain is not verified.
   ...(config.isSslEnabled && { ssl: { rejectUnauthorized: false } }),
   // The schema only changes through migrations, never on boot.
   synchronize: false,

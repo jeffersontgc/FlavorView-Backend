@@ -15,6 +15,10 @@ export const PRODUCTION_ENV_NAMES: readonly string[] = ['production', 'prod'];
 
 export const DEFAULT_PORT = 3000;
 
+// Public liveness probe (Render's health check path).
+export const HEALTH_PATH = 'health';
+export const HEALTH_STATUS_OK = 'ok';
+
 export const DB_POOL = {
   // Every API replica opens its own pool: replicas × MAX must stay under the
   // server's `max_connections`. DB_POOL_MAX overrides it per environment.
@@ -304,7 +308,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 // Postgres-backed scan worker (src/dish-scans/worker).
 export const DISH_SCAN_WORKER = {
   TICK_MS: 5 * SECOND_MS,
-  // Scans claimed per tick and per process.
+  // Scans claimed per tick and per process (SCAN_WORKER_CLAIM_BATCH_SIZE).
   CLAIM_BATCH_SIZE: 3,
   // A claimed scan is invisible to other workers this long (also the crash
   // recovery delay). Longer than any single provider call.
@@ -404,11 +408,11 @@ export const MODEL_PROCESSING = {
   USD_PACKAGER_TIMEOUT_MS: 2 * MINUTE_MS,
   USD_PROBE_TIMEOUT_MS: 30 * SECOND_MS,
   USD_PACKAGER_MAX_OUTPUT_BYTES: 1024 * 1024,
-  // Worker threads for the CPU-heavy steps. With 2 at a time and these
-  // timeouts, a scan waiting for a slot stays inside its 2 min lease.
+  // Default worker threads for the CPU-heavy steps (MODEL_WORKER_MAX_CONCURRENT_JOBS).
+  // With 2 at a time and these timeouts, a scan waiting for a slot stays inside its 2 min lease.
   WORKER_MAX_CONCURRENT_JOBS: 2,
   WORKER_OPTIMIZE_TIMEOUT_MS: 90 * SECOND_MS,
   WORKER_USD_SOURCE_TIMEOUT_MS: 60 * SECOND_MS,
-  // A runaway model exhausts the worker's heap, not the API's.
+  // A runaway model exhausts the worker's heap, not the API's (MODEL_WORKER_MAX_HEAP_MB).
   WORKER_MAX_HEAP_MB: 2048,
 } as const;
