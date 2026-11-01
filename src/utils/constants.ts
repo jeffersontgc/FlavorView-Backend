@@ -116,6 +116,19 @@ export const MENU_ERROR_CODES = {
   UNAVAILABLE: 'MENU_UNAVAILABLE',
 } as const;
 
+/**
+ * Index of the public menus (the web app's sitemap.xml):
+ * - MAX_REFS caps one answer far below the 50,000 URLs a sitemap file takes;
+ * - CACHE_TTL_MS: the list is shared by every caller and kept in memory, a
+ *   new or switched-off menu shows up within that time;
+ * - THROTTLE: a crawler-facing listing, tighter than the global limit.
+ */
+export const PUBLIC_MENU_INDEX = {
+  MAX_REFS: 5000,
+  CACHE_TTL_MS: 5 * 60_000,
+  THROTTLE: { limit: 30, ttl: 60_000 },
+} as const;
+
 // Position of the first element of an ordered list (categories, dishes...).
 export const FIRST_SORT_ORDER = 0;
 

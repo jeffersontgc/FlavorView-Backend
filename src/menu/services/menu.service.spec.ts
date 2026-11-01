@@ -10,11 +10,15 @@ import { DishesService } from '../../dishes/services/dishes.service.js';
 import { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RestaurantService } from '../../restaurants/services/restaurant.service.js';
 import { User } from '../../users/users.entity.js';
-import { MENU_ERROR_CODES, MENU_MESSAGES } from '../../utils/constants.js';
+import { MENU_ERROR_CODES, MENU_MESSAGES, PUBLIC_MENU_INDEX } from '../../utils/constants.js';
 import { Currency, RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { MenuService } from './menu.service.js';
 
 const RESTAURANT_ID = 10;
+// The restaurant was edited first, then a category, then the dish: the menu's date is the dish's
+const RESTAURANT_UPDATED_AT = new Date('2026-10-01T10:00:00.000Z');
+const CATEGORY_UPDATED_AT = new Date('2026-10-02T10:00:00.000Z');
+const DISH_UPDATED_AT = new Date('2026-10-03T10:00:00.000Z');
 
 const restaurant = Object.assign(new Restaurant(), {
   id: RESTAURANT_ID,
@@ -35,6 +39,7 @@ const restaurant = Object.assign(new Restaurant(), {
   status: RestaurantStatus.ACTIVE,
   arDishesActive: true,
   arDishesLimit: 20,
+  updatedAt: RESTAURANT_UPDATED_AT,
   owner: Object.assign(new User(), { email: 'ana@example.com', passwordHash: 'secret-hash' }),
 });
 
@@ -47,6 +52,7 @@ const category = Object.assign(new Category(), {
   description: 'Para abrir el apetito',
   sortOrder: 0,
   isActive: true,
+  updatedAt: CATEGORY_UPDATED_AT,
 });
 
 const emptyCategory = Object.assign(new Category(), {
@@ -58,6 +64,7 @@ const emptyCategory = Object.assign(new Category(), {
   description: null,
   sortOrder: 1,
   isActive: true,
+  updatedAt: RESTAURANT_UPDATED_AT,
 });
 
 const item = Object.assign(new DishOptionItem(), { id: 5, uuid: uuidv4(), dishOptionId: 4, name: 'Queso', additionalPrice: 40, sortOrder: 0 });
@@ -85,12 +92,13 @@ const dish = Object.assign(new Dish(), {
   modelUsdzUrl: 'https://cdn.example.com/nachos.usdz',
   isAvailable: false,
   sortOrder: 0,
+  updatedAt: DISH_UPDATED_AT,
   options: [option],
 });
 
 describe('MenuService', () => {
   let service: MenuService;
-  const restaurantService = { findLiveBySlug: vi.fn() };
+  const restaurantService = { findLiveBySlug: vi.fn(), findServingMenuRefs: vi.fn() };
   const categoriesService = { findActiveByRestaurant: vi.fn(async () => [category, emptyCategory]) };
   const dishesService = { findForMenu: vi.fn(async () => [dish]) };
 
@@ -159,7 +167,17 @@ describe('MenuService', () => {
         },
         { uuid: emptyCategory.uuid, name: 'Postres', slug: 'postres', description: null, dishes: [] },
       ],
+      updatedAt: DISH_UPDATED_AT,
     });
+  });
+
+  it('dates the menu by the restaurant when it changed after its categories and dishes', async () => {
+    const editedLast = new Date('2026-10-04T10:00:00.000Z');
+    restaurantService.findLiveBySlug.mockResolvedValueOnce(Object.assign(new Restaurant(), restaurant, { updatedAt: editedLast }));
+
+    const menu = await service.findBySlug('cafe-nandu');
+
+    expect(menu.updatedAt).toEqual(editedLast);
   });
 
   it('exposes a null brandColor when the restaurant has none', async () => {
@@ -214,5 +232,59 @@ describe('MenuService', () => {
   it('does not query the database for something that cannot be a slug', async () => {
     await expect(service.findBySlug("x' OR 1=1 --")).rejects.toThrow(NotFoundException);
     expect(restaurantService.findLiveBySlug).not.toHaveBeenCalled();
+  });
+});
+
+describe('MenuService menu index', () => {
+  let service: MenuService;
+  const refs = [
+    { slug: 'cafe-nandu', updatedAt: DISH_UPDATED_AT, coverImageUrl: 'https://cdn.example.com/cover.jpg' },
+    { slug: 'la-casona', updatedAt: RESTAURANT_UPDATED_AT, coverImageUrl: null },
+  ];
+  const restaurantService = { findLiveBySlug: vi.fn(), findServingMenuRefs: vi.fn() };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        MenuService,
+        { provide: RestaurantService, useValue: restaurantService },
+        { provide: CategoriesService, useValue: { findActiveByRestaurant: vi.fn() } },
+        { provide: DishesService, useValue: { findForMenu: vi.fn() } },
+      ],
+    }).compile();
+    service = moduleRef.get(MenuService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lists the served menus, capped, with their date and cover', async () => {
+    restaurantService.findServingMenuRefs.mockResolvedValueOnce(refs);
+
+    await expect(service.listMenuRefs()).resolves.toEqual(refs);
+    expect(restaurantService.findServingMenuRefs).toHaveBeenCalledWith(PUBLIC_MENU_INDEX.MAX_REFS);
+  });
+
+  it('answers every caller from one query until the cache expires', async () => {
+    restaurantService.findServingMenuRefs.mockResolvedValue(refs);
+
+    await Promise.all([service.listMenuRefs(), service.listMenuRefs()]);
+    vi.advanceTimersByTime(PUBLIC_MENU_INDEX.CACHE_TTL_MS - 1);
+    await service.listMenuRefs();
+    expect(restaurantService.findServingMenuRefs).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1);
+    await service.listMenuRefs();
+    expect(restaurantService.findServingMenuRefs).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep a failed query: the error reaches the caller and the next call asks again', async () => {
+    restaurantService.findServingMenuRefs.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce(refs);
+
+    await expect(service.listMenuRefs()).rejects.toThrow('connection lost');
+    await expect(service.listMenuRefs()).resolves.toEqual(refs);
   });
 });

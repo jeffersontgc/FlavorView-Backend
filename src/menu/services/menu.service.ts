@@ -3,9 +3,10 @@ import { CategoriesService } from '../../categories/services/categories.service.
 import { DishesService } from '../../dishes/services/dishes.service.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RestaurantService } from '../../restaurants/services/restaurant.service.js';
-import { MENU_ERROR_CODES, MENU_MESSAGES } from '../../utils/constants.js';
+import { MENU_ERROR_CODES, MENU_MESSAGES, PUBLIC_MENU_INDEX } from '../../utils/constants.js';
 import { RestaurantStatus } from '../../utils/enums/restaurants.js';
 import { SLUG_PATTERN } from '../../utils/utils.js';
+import type { PublicMenuRef } from '../models/public-menu-ref.model.js';
 import type { PublicMenu } from '../models/public-menu.model.js';
 import { toPublicMenu } from '../utils/to-public-menu.js';
 
@@ -20,6 +21,10 @@ const isServing = (restaurant: Restaurant): boolean =>
  */
 @Injectable()
 export class MenuService {
+  // The menu index is the same for every caller (crawlers through the web app's sitemap): one query per TTL.
+  // The promise is kept, so concurrent callers share one query; a failed one is not kept.
+  private menuIndex: { refs: Promise<PublicMenuRef[]>; expiresAt: number } | null = null;
+
   constructor(
     private readonly restaurantService: RestaurantService,
     private readonly categoriesService: CategoriesService,
@@ -45,5 +50,19 @@ export class MenuService {
     const categories = await this.categoriesService.findActiveByRestaurant(restaurant.id);
     const dishes = await this.dishesService.findForMenu(categories.map((category) => category.id));
     return toPublicMenu(restaurant, categories, dishes);
+  }
+
+  /** Every menu that is being served, for search engines (sitemap). */
+  listMenuRefs(): Promise<PublicMenuRef[]> {
+    const now = Date.now();
+    if (this.menuIndex && this.menuIndex.expiresAt > now) return this.menuIndex.refs;
+    const refs = this.restaurantService.findServingMenuRefs(PUBLIC_MENU_INDEX.MAX_REFS);
+    const entry = { refs, expiresAt: now + PUBLIC_MENU_INDEX.CACHE_TTL_MS };
+    this.menuIndex = entry;
+    // Only evicts the failed entry: the caller still gets the rejection through `refs`
+    void refs.catch(() => {
+      if (this.menuIndex === entry) this.menuIndex = null;
+    });
+    return refs;
   }
 }

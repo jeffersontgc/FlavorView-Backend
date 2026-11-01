@@ -380,6 +380,11 @@ type PublicMenu {
 
   """Currencies the diner can switch to"""
   supportedCurrencies: [Currency!]!
+
+  """
+  Latest change to the restaurant, its active categories or their dishes (sitemap lastmod, share image version)
+  """
+  updatedAt: DateTime!
 }
 
 type PublicMenuCategory {
@@ -429,6 +434,14 @@ type PublicMenuDishOptionItem {
   uuid: String!
 }
 
+type PublicMenuRef {
+  coverImageUrl: String
+  slug: String!
+
+  """Same value as PublicMenu.updatedAt"""
+  updatedAt: DateTime!
+}
+
 type Query {
   categories(filter: CategoriesFilterInput, pagination: PaginationInput): PaginatedCategoryOverviews!
   dashboardStats: DashboardStats!
@@ -445,6 +458,9 @@ type Query {
   owners(filter: OwnersFilterInput, pagination: PaginationInput): PaginatedUsers!
   ping: String!
   publicMenu(slug: String!): PublicMenu!
+
+  """Menus being served, oldest first, at most 5000"""
+  publicMenuSlugs: [PublicMenuRef!]!
   restaurant(uuid: String!): Restaurant!
   restaurantSummary(uuid: String!): RestaurantSummary!
   restaurants(filter: RestaurantsFilterInput, pagination: PaginationInput): PaginatedRestaurants!

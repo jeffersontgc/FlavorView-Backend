@@ -118,7 +118,7 @@ export class PublicMenu {
   @Field(() => String, { nullable: true, description: 'Accent color (#RRGGBB); the client falls back to its default' })
   brandColor: string | null;
 
-  @Field(() => Currency,{ description: 'Currency prices are stored in' })
+  @Field(() => Currency, { description: 'Currency prices are stored in' })
   currency: Currency;
 
   @Field(() => [Currency], { description: 'Currencies the diner can switch to' })
@@ -129,4 +129,9 @@ export class PublicMenu {
 
   @Field(() => [PublicMenuCategory], { description: 'Active categories, in menu order' })
   categories: PublicMenuCategory[];
+
+  @Field(() => Date, {
+    description: 'Latest change to the restaurant, its active categories or their dishes (sitemap lastmod, share image version)',
+  })
+  updatedAt: Date;
 }

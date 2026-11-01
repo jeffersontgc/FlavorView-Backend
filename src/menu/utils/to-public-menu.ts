@@ -63,6 +63,17 @@ const groupByCategoryId = (dishes: Dish[]): Map<number, Dish[]> => {
   return dishesByCategory;
 };
 
+// Latest change among the restaurant, its active categories and their live dishes: the same date the menu index
+// (RestaurantService.findServingMenuRefs) computes in SQL.
+const getLatestChange = (restaurant: Restaurant, categories: Category[], dishes: Dish[]): Date =>
+  new Date(
+    Math.max(
+      restaurant.updatedAt.getTime(),
+      ...categories.map((category) => category.updatedAt.getTime()),
+      ...dishes.map((dish) => dish.updatedAt.getTime()),
+    ),
+  );
+
 export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dishes: Dish[]): PublicMenu => {
   const dishesByCategory = groupByCategoryId(dishes);
   return {
@@ -81,5 +92,6 @@ export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dis
     categories: categories.map((category) =>
       toPublicMenuCategory(category, dishesByCategory.get(category.id) ?? [], restaurant.arDishesActive),
     ),
+    updatedAt: getLatestChange(restaurant, categories, dishes),
   };
 };

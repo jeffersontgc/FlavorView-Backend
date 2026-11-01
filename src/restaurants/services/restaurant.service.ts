@@ -39,6 +39,9 @@ const REQUIRED_FIELDS = [
 // A restaurant is "active" when switched on and its owner is active; any other one is "inactive".
 const ACTIVE_CONDITION = 'restaurant.isActive = true AND restaurant.status = :active';
 
+// A menu in the public index (sitemap): its link, its latest change and its cover.
+export type ServingMenuRef = { slug: string; updatedAt: Date; coverImageUrl: string | null };
+
 const assertCurrencySupported = (
   currency: Currency,
   supportedCurrencies: Currency[],
@@ -164,6 +167,30 @@ export class RestaurantService {
       order: { createdAt: 'DESC', id: 'DESC' },
       take: limit,
     });
+  }
+
+  /**
+   * Live restaurants serving their menu (switched on, owner active: see
+   * setOwnerActive), oldest first, at most `limit`. One aggregate query: the
+   * date is the latest change to the restaurant, its active categories or
+   * their live dishes (soft-deleted joins are excluded by the query builder).
+   */
+  findServingMenuRefs(limit: number): Promise<ServingMenuRef[]> {
+    return this.restaurantRepo
+      .createQueryBuilder('restaurant')
+      .select('restaurant.slug', 'slug')
+      .addSelect('restaurant.coverImageUrl', 'coverImageUrl')
+      .addSelect(
+        'GREATEST(restaurant.updatedAt, MAX(category.updatedAt), MAX(dish.updatedAt))',
+        'updatedAt',
+      )
+      .leftJoin('restaurant.categories', 'category', 'category.isActive = true')
+      .leftJoin('category.dishes', 'dish')
+      .where(ACTIVE_CONDITION, { active: RestaurantStatus.ACTIVE })
+      .groupBy('restaurant.id')
+      .orderBy('restaurant.id', 'ASC')
+      .limit(limit)
+      .getRawMany<ServingMenuRef>();
   }
 
   /**

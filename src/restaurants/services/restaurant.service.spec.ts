@@ -325,6 +325,54 @@ describe('RestaurantService', () => {
     });
   });
 
+  describe('findServingMenuRefs', () => {
+    // Records every builder call; getRawMany answers the given rows.
+    const givenRefsBuilder = (rows: unknown[]) => {
+      const calls: Record<string, unknown[][]> = {};
+      const builder: Record<string, unknown> = {};
+      for (const name of ['select', 'addSelect', 'leftJoin', 'where', 'groupBy', 'orderBy', 'limit']) {
+        calls[name] = [];
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls[name].push(args);
+          return builder;
+        });
+      }
+      builder.getRawMany = vi.fn(async () => rows);
+      Object.assign(store.repository, { createQueryBuilder: vi.fn(() => builder) });
+      return calls;
+    };
+
+    it('lists only restaurants serving their menu, in one capped aggregate query', async () => {
+      const rows = [{ slug: 'la-casona', updatedAt: new Date('2026-10-03T10:00:00.000Z'), coverImageUrl: null }];
+      const calls = givenRefsBuilder(rows);
+
+      await expect(service.findServingMenuRefs(50)).resolves.toEqual(rows);
+
+      expect(calls.where).toEqual([[
+        'restaurant.isActive = true AND restaurant.status = :active',
+        { active: RestaurantStatus.ACTIVE },
+      ]]);
+      expect(calls.limit).toEqual([[50]]);
+      expect(calls.groupBy).toEqual([['restaurant.id']]);
+      expect(calls.orderBy).toEqual([['restaurant.id', 'ASC']]);
+    });
+
+    it('dates each menu by its latest change among the restaurant, active categories and dishes', async () => {
+      const calls = givenRefsBuilder([]);
+
+      await service.findServingMenuRefs(50);
+
+      expect(calls.addSelect).toContainEqual([
+        'GREATEST(restaurant.updatedAt, MAX(category.updatedAt), MAX(dish.updatedAt))',
+        'updatedAt',
+      ]);
+      expect(calls.leftJoin).toEqual([
+        ['restaurant.categories', 'category', 'category.isActive = true'],
+        ['category.dishes', 'dish'],
+      ]);
+    });
+  });
+
   describe('countByState', () => {
     // Records select/addSelect/setParameter calls; getRawOne answers the given row.
     const givenCountBuilder = (row: { active: string; total: string } | undefined) => {
