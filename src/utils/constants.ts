@@ -62,6 +62,9 @@ export const COLUMN_LENGTH = {
   TOKEN_HASH: 64,
   IP_ADDRESS: 64,
   USER_AGENT: 512,
+  // 802.11: an SSID is at most 32 characters, a WPA passphrase at most 63.
+  WIFI_SSID: 32,
+  WIFI_PASSWORD: 63,
 } as const;
 
 // Bcrypt cost factor of every password hash.
@@ -98,6 +101,20 @@ export const PAGINATION = {
   DEFAULT_PAGE: 1,
   DEFAULT_TAKE: 20,
   MAX_TAKE: 100,
+} as const;
+
+// Guests' Wi-Fi of the table card. WPA passphrases: 8-63 characters. WEP keys: 5 or 13 characters (40/104-bit),
+// or the same keys written as 10 or 26 hex digits.
+export const WIFI_LIMITS = {
+  SSID_MIN: 1,
+  WPA_PASSWORD_MIN: 8,
+  WEP_TEXT_LENGTHS: [5, 13],
+  WEP_HEX_LENGTHS: [10, 26],
+} as const;
+
+export const WIFI_MESSAGES = {
+  PASSWORD_INVALID:
+    'password must be 8-63 characters for WPA, 5 or 13 characters (or 10 or 26 hex digits) for WEP, and empty for NONE',
 } as const;
 
 // Restaurants shown as "latest" in the root dashboard.

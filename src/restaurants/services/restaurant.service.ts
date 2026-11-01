@@ -21,7 +21,9 @@ import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import type { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
+import type { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
+import { toWifiColumns } from '../utils/restaurant-wifi.js';
 import type { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import type { ArQuota } from '../models/ar-quota.model.js';
 import { Restaurant } from '../restaurants.entity.js';
@@ -242,9 +244,10 @@ export class RestaurantService {
    * Changes only the fields sent. The currency rule is checked against the
    * result (a new main currency with the stored list, or the other way round).
    */
+  // `wifi` only comes from the owner's input (UpdateMyRestaurantInput); omitted, it stays as it is.
   async update(
     uuid: string,
-    args: UpdateRestaurantInput,
+    { wifi, ...args }: UpdateRestaurantInput & Pick<UpdateMyRestaurantInput, 'wifi'>,
   ): Promise<SuccessReponse> {
     assertNoNullFields(args, REQUIRED_FIELDS);
     this.assertImageUrlsAllowed(args);
@@ -260,7 +263,8 @@ export class RestaurantService {
         ? await this.assertSlugAvailable(args.slug, restaurant.id)
         : restaurant.slug;
 
-    await this.restaurantRepo.save(this.restaurantRepo.merge(restaurant, args, { slug }));
+    const wifiColumns = wifi === undefined ? {} : toWifiColumns(wifi);
+    await this.restaurantRepo.save(this.restaurantRepo.merge(restaurant, args, { slug }, wifiColumns));
 
     return { status: RESPONSE_STATUS.OK, uuid };
   }

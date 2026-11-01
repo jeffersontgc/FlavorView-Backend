@@ -17,7 +17,7 @@ import {
   COLUMN_LENGTH,
   EXCHANGE_RATE_COLUMN,
 } from '../utils/constants.js';
-import { Currency, RestaurantStatus } from '../utils/enums/restaurants.js';
+import { Currency, RestaurantStatus, WifiSecurity } from '../utils/enums/restaurants.js';
 import { decimalTransformer } from '../utils/transformers.js';
 
 @Entity({ name: 'restaurants' })
@@ -126,6 +126,20 @@ export class Restaurant {
   })
   @Field(() => RestaurantStatus)
   status: RestaurantStatus;
+
+  // Guests' Wi-Fi printed on the owner's table card. No @Field on purpose: only the owner reads it,
+  // through Restaurant.wifi (RestaurantResolver); public types never copy it.
+  @Column({ name: 'wifi_ssid', type: 'varchar', length: COLUMN_LENGTH.WIFI_SSID, nullable: true })
+  wifiSsid: string | null;
+
+  @Column({ name: 'wifi_password', type: 'varchar', length: COLUMN_LENGTH.WIFI_PASSWORD, nullable: true })
+  wifiPassword: string | null;
+
+  @Column({ name: 'wifi_security', type: 'enum', enum: WifiSecurity, default: WifiSecurity.WPA })
+  wifiSecurity: WifiSecurity;
+
+  @Column({ name: 'wifi_hidden', type: 'boolean', default: false })
+  wifiHidden: boolean;
 
   // Inverse side: the foreign key (users.restaurant_id) lives on the user.
   @OneToOne(() => User, (user) => user.restaurant)

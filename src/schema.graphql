@@ -323,6 +323,35 @@ type Mutation {
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
 
+"""The owner's own restaurant, with its guests Wi-Fi"""
+type OwnerRestaurant {
+  address: String
+  arDishesActive: Boolean!
+  arDishesLimit: Int!
+  brandColor: String
+  categories: [Category!]
+  city: String
+  country: String
+  coverImageUrl: String
+  createdAt: DateTime!
+  currency: Currency!
+  deletedAt: DateTime
+  exchangeRate: Float!
+  isActive: Boolean!
+  logoUrl: String
+  name: String!
+  owner: User
+  phone: String
+  slug: String!
+  status: RestaurantStatus!
+  supportedCurrencies: [Currency!]!
+  updatedAt: DateTime!
+  uuid: String!
+
+  """Guests Wi-Fi of the table card; null when not set"""
+  wifi: RestaurantWifi
+}
+
 input OwnersFilterInput {
   isActive: Boolean
 
@@ -467,7 +496,7 @@ type Query {
   myDishScans(dishUuid: String!): [DishScan!]!
   myDishes(filter: DishesFilterInput, pagination: PaginationInput): PaginatedDishes!
   myMenuStats: MenuStats!
-  myRestaurant: Restaurant!
+  myRestaurant: OwnerRestaurant!
   owners(filter: OwnersFilterInput, pagination: PaginationInput): PaginatedUsers!
   ping: String!
   publicMenu(slug: String!): PublicMenu!
@@ -522,6 +551,29 @@ type RestaurantSummary {
   availableDishesCount: Int!
   categoriesCount: Int!
   dishesCount: Int!
+}
+
+type RestaurantWifi {
+  hidden: Boolean!
+
+  """Null for an open network (NONE)"""
+  password: String
+  security: WifiSecurity!
+  ssid: String!
+}
+
+input RestaurantWifiInput {
+  """The network does not broadcast its name"""
+  hidden: Boolean! = false
+
+  """
+  WPA: 8-63 characters. WEP: 5 or 13 characters, or 10 or 26 hex digits. NONE: empty
+  """
+  password: String
+  security: WifiSecurity! = WPA
+
+  """Network name (1-32 characters); null removes the Wi-Fi"""
+  ssid: String
 }
 
 input RestaurantsFilterInput {
@@ -669,6 +721,11 @@ input UpdateMyRestaurantInput {
 
   """Currencies the menu can switch to"""
   supportedCurrencies: [Currency!]
+
+  """
+  Guests Wi-Fi of the table card, sent whole; null (or a null ssid) removes it. Unchanged when omitted
+  """
+  wifi: RestaurantWifiInput
 }
 
 input UpdateRestaurantInput {
@@ -719,4 +776,10 @@ type User {
   role: Role
   updatedAt: DateTime!
   uuid: String!
+}
+
+enum WifiSecurity {
+  NONE
+  WEP
+  WPA
 }

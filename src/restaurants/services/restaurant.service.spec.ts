@@ -12,7 +12,7 @@ import {
   USER_MESSAGES,
 } from '../../utils/constants.js';
 import { PaginationInput } from '../../common/dto/pagination.input.js';
-import { Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
+import { Currency, RestaurantState, RestaurantStatus, WifiSecurity } from '../../utils/enums/restaurants.js';
 import type { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { Restaurant } from '../restaurants.entity.js';
@@ -601,6 +601,29 @@ describe('RestaurantService', () => {
       await expect(
         service.update(uuid as string, { name: null } as unknown as Partial<CreateRestaurantInput>),
       ).rejects.toThrow(new BadRequestException('name cannot be null'));
+    });
+
+    it('saves the guests Wi-Fi, keeps it when omitted, and clears all of it with the network name', async () => {
+      const { uuid } = await service.create(baseInput);
+      const wifi = { ssid: 'Clientes', password: '12345678', security: WifiSecurity.WEP, hidden: true };
+
+      await service.update(uuid as string, { wifi: { ...wifi, password: 'abcde' } });
+      await service.update(uuid as string, { name: 'Otro nombre' });
+      expect(store.rows[0]).toMatchObject({
+        wifiSsid: 'Clientes',
+        wifiPassword: 'abcde',
+        wifiSecurity: WifiSecurity.WEP,
+        wifiHidden: true,
+      });
+
+      await service.update(uuid as string, { wifi: { ...wifi, ssid: null } });
+      expect(store.rows[0]).toMatchObject({
+        wifiSsid: null,
+        wifiPassword: null,
+        wifiSecurity: WifiSecurity.WPA,
+        wifiHidden: false,
+      });
+      expect(store.rows[0]).not.toHaveProperty('wifi');
     });
 
     it('throws NotFound for an unknown restaurant', async () => {

@@ -23,3 +23,12 @@ export enum RestaurantState {
 }
 
 registerEnumType(RestaurantState, { name: 'RestaurantState' });
+
+// Security of the guests' Wi-Fi printed on the table card (the `T:` of a `WIFI:` QR).
+export enum WifiSecurity {
+  WPA = 'WPA',
+  WEP = 'WEP',
+  NONE = 'NONE',
+}
+
+registerEnumType(WifiSecurity, { name: 'WifiSecurity' });

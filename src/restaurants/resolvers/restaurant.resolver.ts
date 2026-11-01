@@ -13,6 +13,7 @@ import { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js';
 import { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
 import { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { ArQuota } from '../models/ar-quota.model.js';
+import { OwnerRestaurant } from '../models/owner-restaurant.model.js';
 import { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from '../services/restaurant.service.js';
@@ -48,8 +49,9 @@ export class RestaurantResolver {
     return this.restaurantService.findPage(filter, pagination);
   }
 
+  // OwnerRestaurant: the Restaurant fields plus the owner-only ones (guests' Wi-Fi).
   @Roles(Role.OWNER)
-  @Query(() => Restaurant)
+  @Query(() => OwnerRestaurant)
   myRestaurant(@CurrentUser() user: AuthUser): Promise<Restaurant> {
     return this.restaurantService.findByUuid(getOwnRestaurantUuid(user));
   }
