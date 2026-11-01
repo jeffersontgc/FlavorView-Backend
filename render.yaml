@@ -14,7 +14,7 @@ services:
     name: flavorview-api
     runtime: node
     plan: free
-    region: oregon
+    region: virginia
     buildCommand: >-
       yarn install --frozen-lockfile --production=false &&
       yarn build &&
