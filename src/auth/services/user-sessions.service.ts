@@ -23,7 +23,7 @@ export class UserSessionsService {
   findWithUser(uuid: string): Promise<UserSession | null> {
     return this.sessionRepository.findOne({
       where: { uuid },
-      relations: { user: { role: true, restaurant: true } },
+      relations: { user: { role: true, restaurant: { config: true } } },
     });
   }
 

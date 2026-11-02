@@ -58,6 +58,8 @@ export const COLUMN_LENGTH = {
   CURRENCY_CODE: 3,
   ROLE_VALUE: 50,
   EVENT_TYPE: 50,
+  // Lucide icon name of a category.
+  ICON: 40,
   // Hex SHA-256 of a refresh token.
   TOKEN_HASH: 64,
   IP_ADDRESS: 64,
@@ -127,6 +129,7 @@ export const RECENT_DISHES_LIMIT = 5;
 export const MENU_MESSAGES = {
   NOT_FOUND: 'Menu not found',
   UNAVAILABLE: 'Menu unavailable',
+  INVALID_PREVIEW_TOKEN: 'Invalid or expired preview link',
 } as const;
 
 // Machine-readable `extensions.code` of the public menu errors, mapped to Spanish copy by the web app.
@@ -146,6 +149,17 @@ export const PUBLIC_MENU_INDEX = {
   CACHE_TTL_MS: 5 * 60_000,
   THROTTLE: { limit: 30, ttl: 60_000 },
 } as const;
+
+// Owner's menu-preview link: a short-lived JWT the web app sends back to `menuPreview`.
+export const MENU_PREVIEW_TOKEN = {
+  AUDIENCE: 'menu-preview',
+  TTL: '15m',
+} as const;
+
+// Views of the last N days decide the featured dish of the `impacto` template.
+export const FEATURED_DISH_WINDOW_DAYS = 30;
+
+export const MS_PER_DAY = 86_400_000;
 
 // Position of the first element of an ordered list (categories, dishes...).
 export const FIRST_SORT_ORDER = 0;
@@ -497,3 +511,36 @@ export const IMAGE_UPLOAD_MESSAGES = {
   OTHER_RESTAURANT: 'Owners can only upload images for their own restaurant',
   NO_RESTAURANT: 'The account has no restaurant',
 } as const;
+
+// Lucide icon names a category may use; they must also exist in the web app's icon registry.
+export const CATEGORY_ICONS = [
+  'utensils',
+  'salad',
+  'soup',
+  'beef',
+  'drumstick',
+  'fish',
+  'shrimp',
+  'pizza',
+  'sandwich',
+  'egg-fried',
+  'croissant',
+  'cake-slice',
+  'ice-cream-cone',
+  'cookie',
+  'coffee',
+  'cup-soda',
+  'wine',
+  'beer',
+  'martini',
+  'citrus',
+] as const;
+
+export const DISH_VIEWED_EVENT = 'analytics.dish-viewed';
+
+export const DISH_VIEW_THROTTLER = 'dish-views';
+
+// Per IP: a diner opens a few dishes per visit; the limit only stops floods.
+export const DISH_VIEW_THROTTLE = { limit: 60, ttl: 60_000 } as const;
+
+export const DISH_VIEW_PLATFORMS = ['ios', 'android', 'other'] as const;

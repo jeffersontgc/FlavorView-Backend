@@ -9,6 +9,8 @@ import { DataSource, Not, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import { Dish } from '../../dishes/entity/dishes.entity.js';
+import { RestaurantConfig } from '../../restaurant-configs/restaurant-configs.entity.js';
+import { RestaurantConfigsService } from '../../restaurant-configs/services/restaurant-configs.service.js';
 import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
 import { FileStorage } from '../../storage/file-storage.js';
@@ -24,6 +26,7 @@ import type { RestaurantsFilterInput } from '../dto/restaurants-filter.input.js'
 import type { UpdateMyRestaurantInput } from '../dto/update-my-restaurant.input.js';
 import type { UpdateRestaurantInput } from '../dto/update-restaurant.input.js';
 import { toWifiColumns } from '../utils/restaurant-wifi.js';
+import { splitRestaurantInput } from '../utils/split-restaurant-input.js';
 import type { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import type { ArQuota } from '../models/ar-quota.model.js';
 import { Restaurant } from '../restaurants.entity.js';
@@ -39,8 +42,9 @@ const REQUIRED_FIELDS = [
   'arDishesLimit',
 ] as const satisfies readonly (keyof UpdateRestaurantInput)[];
 
-// A restaurant is "active" when switched on and its owner is active; any other one is "inactive".
-const ACTIVE_CONDITION = 'restaurant.isActive = true AND restaurant.status = :active';
+// A restaurant is "active" when switched on (its config) and its owner is active; any other one is "inactive".
+// Queries using it join `restaurant.config` as `config`.
+const ACTIVE_CONDITION = 'config.isActive = true AND restaurant.status = :active';
 
 const HTTPS_PREFIX = 'https://';
 
@@ -65,6 +69,7 @@ export class RestaurantService {
     private readonly dishRepo: Repository<Dish>,
     private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
+    private readonly restaurantConfigsService: RestaurantConfigsService,
     private readonly storage: FileStorage,
   ) {}
 
@@ -83,17 +88,21 @@ export class RestaurantService {
    */
   async create(args: CreateRestaurantInput): Promise<SuccessReponse> {
     const { owner, ...restaurantData } = args;
-    this.assertImageUrlsAllowed(restaurantData);
-    assertCurrencySupported(restaurantData.currency, restaurantData.supportedCurrencies);
+    const { restaurantFields, configFields } = splitRestaurantInput(restaurantData);
+    this.assertImageUrlsAllowed(restaurantFields);
+    assertCurrencySupported(configFields.currency, configFields.supportedCurrencies);
 
     const uuid = uuidv4();
-    const slug = restaurantData.slug
-      ? await this.assertSlugAvailable(restaurantData.slug)
-      : await buildUniqueSlug(restaurantData.name, uuid, (slug) => this.isSlugTaken(slug));
+    const slug = restaurantFields.slug
+      ? await this.assertSlugAvailable(restaurantFields.slug)
+      : await buildUniqueSlug(restaurantFields.name, uuid, (slug) => this.isSlugTaken(slug));
 
     await runInTransaction(this.dataSource, async (manager) => {
-      const restaurant = manager.create(Restaurant, { ...restaurantData, uuid, slug });
-      await manager.save(restaurant);
+      const restaurant = await manager.save(manager.create(Restaurant, { ...restaurantFields, uuid, slug }));
+      // Every restaurant is born with its config: both are saved or neither.
+      await manager.save(
+        manager.create(RestaurantConfig, { ...configFields, uuid: uuidv4(), restaurantId: restaurant.id }),
+      );
       await this.usersService.createOwner(owner, restaurant, manager);
     });
 
@@ -122,7 +131,7 @@ export class RestaurantService {
   async findByUuid(uuid: string): Promise<Restaurant> {
     const restaurant = await this.restaurantRepo.findOne({
       where: { uuid },
-      relations: { owner: true },
+      relations: { owner: true, config: true },
     });
     if (!restaurant) throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
     return restaurant;
@@ -138,7 +147,8 @@ export class RestaurantService {
   ): Promise<PaginatedRestaurants> {
     const query = this.restaurantRepo
       .createQueryBuilder('restaurant')
-      .leftJoinAndSelect('restaurant.owner', 'owner');
+      .leftJoinAndSelect('restaurant.owner', 'owner')
+      .leftJoinAndSelect('restaurant.config', 'config');
 
     if (search) {
       query.andWhere(`restaurant.name ILIKE :search ESCAPE '\\'`, {
@@ -166,6 +176,7 @@ export class RestaurantService {
   async countByState(): Promise<{ active: number; inactive: number }> {
     const counts = await this.restaurantRepo
       .createQueryBuilder('restaurant')
+      .innerJoin('restaurant.config', 'config')
       .select(`COUNT(*) FILTER (WHERE ${ACTIVE_CONDITION})`, 'active')
       .addSelect('COUNT(*)', 'total')
       .setParameter('active', RestaurantStatus.ACTIVE)
@@ -178,7 +189,7 @@ export class RestaurantService {
   // The newest live restaurants with their owner (dashboard).
   findLatest(limit: number): Promise<Restaurant[]> {
     return this.restaurantRepo.find({
-      relations: { owner: true },
+      relations: { owner: true, config: true },
       order: { createdAt: 'DESC', id: 'DESC' },
       take: limit,
     });
@@ -187,7 +198,7 @@ export class RestaurantService {
   /**
    * Live restaurants serving their menu (switched on, owner active: see
    * setOwnerActive), oldest first, at most `limit`. One aggregate query: the
-   * date is the latest change to the restaurant, its active categories or
+   * date is the latest change to the restaurant, its config, its active categories or
    * their live dishes (soft-deleted joins are excluded by the query builder).
    */
   findServingMenuRefs(limit: number): Promise<ServingMenuRef[]> {
@@ -196,9 +207,10 @@ export class RestaurantService {
       .select('restaurant.slug', 'slug')
       .addSelect('restaurant.coverImageUrl', 'coverImageUrl')
       .addSelect(
-        'GREATEST(restaurant.updatedAt, MAX(category.updatedAt), MAX(dish.updatedAt))',
+        'GREATEST(restaurant.updatedAt, MAX(config.updatedAt), MAX(category.updatedAt), MAX(dish.updatedAt))',
         'updatedAt',
       )
+      .innerJoin('restaurant.config', 'config')
       .leftJoin('restaurant.categories', 'category', 'category.isActive = true')
       .leftJoin('category.dishes', 'dish')
       .where(ACTIVE_CONDITION, { active: RestaurantStatus.ACTIVE })
@@ -214,7 +226,7 @@ export class RestaurantService {
    * with its owner deactivated): the menu tells that case apart.
    */
   findLiveBySlug(slug: string): Promise<Restaurant | null> {
-    return this.restaurantRepo.findOne({ where: { slug } });
+    return this.restaurantRepo.findOne({ where: { slug }, relations: { config: true } });
   }
 
   /**
@@ -222,8 +234,7 @@ export class RestaurantService {
    * COUNT query; soft-deleted dishes are excluded by the query builder).
    */
   async getArQuota(restaurantId: number): Promise<ArQuota> {
-    const restaurant = await this.restaurantRepo.findOne({ where: { id: restaurantId } });
-    if (!restaurant) throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
+    const config = await this.restaurantConfigsService.findByRestaurantId(restaurantId);
 
     const used = await this.dishRepo
       .createQueryBuilder('dish')
@@ -233,10 +244,10 @@ export class RestaurantService {
       .getCount();
 
     return {
-      active: restaurant.arDishesActive,
-      limit: restaurant.arDishesLimit,
+      active: config.arDishesActive,
+      limit: config.arDishesLimit,
       used,
-      remaining: Math.max(restaurant.arDishesLimit - used, 0),
+      remaining: Math.max(config.arDishesLimit - used, 0),
     };
   }
 
@@ -250,21 +261,26 @@ export class RestaurantService {
     { wifi, ...args }: UpdateRestaurantInput & Pick<UpdateMyRestaurantInput, 'wifi'>,
   ): Promise<SuccessReponse> {
     assertNoNullFields(args, REQUIRED_FIELDS);
-    this.assertImageUrlsAllowed(args);
+    const { restaurantFields, configFields } = splitRestaurantInput(args);
+    this.assertImageUrlsAllowed(restaurantFields);
     const restaurant = await this.findByUuid(uuid);
+    const { config } = restaurant;
 
     assertCurrencySupported(
-      args.currency ?? restaurant.currency,
-      args.supportedCurrencies ?? restaurant.supportedCurrencies,
+      configFields.currency ?? config.currency,
+      configFields.supportedCurrencies ?? config.supportedCurrencies,
     );
 
     const slug =
-      args.slug && args.slug !== restaurant.slug
-        ? await this.assertSlugAvailable(args.slug, restaurant.id)
+      restaurantFields.slug && restaurantFields.slug !== restaurant.slug
+        ? await this.assertSlugAvailable(restaurantFields.slug, restaurant.id)
         : restaurant.slug;
 
     const wifiColumns = wifi === undefined ? {} : toWifiColumns(wifi);
-    await this.restaurantRepo.save(this.restaurantRepo.merge(restaurant, args, { slug }, wifiColumns));
+    await runInTransaction(this.dataSource, async (manager) => {
+      await manager.save(manager.merge(Restaurant, restaurant, restaurantFields, { slug }));
+      await manager.save(manager.merge(RestaurantConfig, config, configFields, wifiColumns));
+    });
 
     return { status: RESPONSE_STATUS.OK, uuid };
   }

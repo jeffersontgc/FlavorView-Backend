@@ -38,6 +38,7 @@ export class UsersService {
       .addSelect('user.passwordHash')
       .leftJoinAndSelect('user.role', 'role')
       .leftJoinAndSelect('user.restaurant', 'restaurant')
+      .leftJoinAndSelect('restaurant.config', 'config')
       .where('user.email = :email', { email })
       .getOne();
   }
@@ -55,7 +56,8 @@ export class UsersService {
       .createQueryBuilder('user')
       .innerJoin('user.role', 'role')
       .where('role.value = :ownerRole', { ownerRole: Role.OWNER })
-      .leftJoinAndSelect('user.restaurant', 'restaurant');
+      .leftJoinAndSelect('user.restaurant', 'restaurant')
+      .leftJoinAndSelect('restaurant.config', 'config');
 
     if (search) {
       query.andWhere(
@@ -80,7 +82,7 @@ export class UsersService {
   findProfile(id: number): Promise<User | null> {
     return this.userRepository.findOne({
       where: { id },
-      relations: { role: true, restaurant: true },
+      relations: { role: true, restaurant: { config: true } },
     });
   }
 

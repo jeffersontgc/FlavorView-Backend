@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { MenuTemplate } from '../../utils/enums/menu-template.js';
 import { Currency } from '../../utils/enums/restaurants.js';
 
 /**
@@ -67,9 +68,6 @@ export class PublicMenuDish {
   @Field(() => String, { nullable: true, description: '.usdz model (iOS AR Quick Look)' })
   modelUsdzUrl: string | null;
 
-  @Field(() => Boolean, { description: 'false: shown as sold out' })
-  isAvailable: boolean;
-
   @Field(() => [PublicMenuDishOption])
   options: PublicMenuDishOption[];
 }
@@ -88,7 +86,10 @@ export class PublicMenuCategory {
   @Field(() => String, { nullable: true })
   description: string | null;
 
-  @Field(() => [PublicMenuDish], { description: 'Dishes in menu order, sold-out ones included' })
+  @Field(() => String, { nullable: true, description: 'Lucide icon name' })
+  icon: string | null;
+
+  @Field(() => [PublicMenuDish], { description: 'Available dishes in menu order' })
   dishes: PublicMenuDish[];
 }
 
@@ -129,6 +130,15 @@ export class PublicMenu {
 
   @Field(() => Float)
   exchangeRate: number;
+
+  @Field(() => MenuTemplate, { description: 'Layout the owner picked' })
+  menuTemplate: MenuTemplate;
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Dish the impacto template highlights (most viewed lately); null for the other templates',
+  })
+  featuredDishUuid: string | null;
 
   @Field(() => [PublicMenuCategory], { description: 'Active categories, in menu order' })
   categories: PublicMenuCategory[];

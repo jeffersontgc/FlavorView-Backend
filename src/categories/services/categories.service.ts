@@ -54,6 +54,7 @@ export class CategoriesService {
       name: args.name,
       slug,
       description: args.description ?? null,
+      icon: args.icon ?? null,
       sortOrder: args.sortOrder ?? (await this.getNextSortOrder(restaurantId)),
       isActive: args.isActive ?? true,
     });

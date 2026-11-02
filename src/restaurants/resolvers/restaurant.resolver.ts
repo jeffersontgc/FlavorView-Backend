@@ -5,7 +5,10 @@ import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
 import { getOwnRestaurantId, getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
 import { PaginationInput } from '../../common/dto/pagination.input.js';
+import { RestaurantConfig } from '../../restaurant-configs/restaurant-configs.entity.js';
+import { RestaurantConfigsService } from '../../restaurant-configs/services/restaurant-configs.service.js';
 import { UUID_VERSION } from '../../utils/constants.js';
+import { MenuTemplate } from '../../utils/enums/menu-template.js';
 import { Role } from '../../utils/roles.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
@@ -26,7 +29,10 @@ import { RestaurantService } from '../services/restaurant.service.js';
  */
 @Resolver(() => Restaurant)
 export class RestaurantResolver {
-  constructor(private readonly restaurantService: RestaurantService) {}
+  constructor(
+    private readonly restaurantService: RestaurantService,
+    private readonly restaurantConfigsService: RestaurantConfigsService,
+  ) {}
 
   @Roles(Role.ROOT)
   @Query(() => Restaurant)
@@ -108,6 +114,16 @@ export class RestaurantResolver {
     @Args('args') args: UpdateMyRestaurantInput,
   ): Promise<SuccessReponse> {
     return this.restaurantService.update(getOwnRestaurantUuid(user), args);
+  }
+
+  // The enum type already rejects any other value.
+  @Roles(Role.OWNER)
+  @Mutation(() => RestaurantConfig)
+  updateMyMenuTemplate(
+    @CurrentUser() user: AuthUser,
+    @Args('template', { type: () => MenuTemplate }) template: MenuTemplate,
+  ): Promise<RestaurantConfig> {
+    return this.restaurantConfigsService.updateMenuTemplate(getOwnRestaurantId(user), template);
   }
 
   @Roles(Role.ROOT)

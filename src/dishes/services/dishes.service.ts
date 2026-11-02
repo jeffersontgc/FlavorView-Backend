@@ -258,16 +258,28 @@ export class DishesService {
 
   /**
    * Every dish of these categories with options and items, in menu order, in
-   * one query (no query per dish). Sold-out dishes included: the menu shows
-   * them with `isAvailable: false`.
+   * one query (no query per dish). Unavailable dishes are left out: they do
+   * not show on the public menu.
    */
   findForMenu(categoryIds: number[]): Promise<Dish[]> {
     if (categoryIds.length === 0) return Promise.resolve([]);
     return this.dishRepo.find({
-      where: { categoryId: In(categoryIds) },
+      where: { categoryId: In(categoryIds), isAvailable: true },
       relations: { options: { items: true } },
       order: { ...DISH_ORDER, ...DETAIL_ORDER },
     });
+  }
+
+  // A dish the public menu shows: available, in a live active category of the restaurant. Null otherwise.
+  findVisibleByUuid(restaurantId: number, uuid: string): Promise<Dish | null> {
+    return this.dishRepo
+      .createQueryBuilder('dish')
+      .innerJoin('dish.category', 'category')
+      .where('dish.uuid = :uuid', { uuid })
+      .andWhere('category.restaurantId = :restaurantId', { restaurantId })
+      .andWhere('category.isActive = true')
+      .andWhere('dish.isAvailable = true')
+      .getOne();
   }
 
   // Live dishes of live categories of the restaurant, in one COUNT query.

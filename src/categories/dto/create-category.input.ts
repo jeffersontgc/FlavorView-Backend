@@ -2,6 +2,7 @@ import { Field, InputType, Int } from '@nestjs/graphql';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -11,7 +12,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { COLUMN_LENGTH, INTEGER_COLUMN_MAX } from '../../utils/constants.js';
+import { CATEGORY_ICONS, COLUMN_LENGTH, INTEGER_COLUMN_MAX } from '../../utils/constants.js';
 import { SLUG_PATTERN } from '../../utils/utils.js';
 
 const trimText = ({ value }: { value: unknown }) =>
@@ -44,6 +45,14 @@ export class CreateCategoryInput {
   @IsString()
   @Field(() => String, { nullable: true })
   description?: string;
+
+  @IsOptional()
+  @IsIn(CATEGORY_ICONS)
+  @Field(() => String, {
+    nullable: true,
+    description: 'Icon shown next to the name (a Lucide name from the allowed list); null removes it',
+  })
+  icon?: string | null;
 
   @IsOptional()
   @IsInt()

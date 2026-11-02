@@ -38,14 +38,14 @@ export const isIssuedBeforePasswordChange = (
 
 type AccountState = Pick<User, 'isActive' | 'deletedAt' | 'restaurantId'> & {
   role?: { value: Role } | null;
-  restaurant?: { isActive: boolean; deletedAt: Date | null } | null;
+  restaurant?: { deletedAt: Date | null; config?: { isActive: boolean } | null } | null;
 };
 
 /**
  * Why an account may not sign in or keep its sessions, or null when it may:
  * a deactivated or deleted user, or an owner whose restaurant is gone or
- * disabled (the root console turns restaurants off). The role and restaurant
- * relations must be loaded.
+ * disabled (the root console turns restaurants off). The role, restaurant and
+ * restaurant config relations must be loaded.
  */
 export const getAccountBlockReason = (user: AccountState | null | undefined): string | null => {
   if (!user || !user.isActive || user.deletedAt !== null || !user.role) {
@@ -53,7 +53,7 @@ export const getAccountBlockReason = (user: AccountState | null | undefined): st
   }
   if (user.role.value !== Role.OWNER) return null;
   const { restaurant } = user;
-  if (user.restaurantId === null || !restaurant || !restaurant.isActive || restaurant.deletedAt !== null) {
+  if (user.restaurantId === null || !restaurant || !restaurant.config?.isActive || restaurant.deletedAt !== null) {
     return AUTH_MESSAGES.RESTAURANT_INACTIVE;
   }
   return null;

@@ -4,9 +4,10 @@ import { WifiSecurity } from '../../utils/enums/restaurants.js';
 import { Role } from '../../utils/roles.js';
 import type { RestaurantWifiInput } from '../dto/restaurant-wifi.input.js';
 import type { RestaurantWifi } from '../models/restaurant-wifi.model.js';
+import type { RestaurantConfig } from '../../restaurant-configs/restaurant-configs.entity.js';
 import type { Restaurant } from '../restaurants.entity.js';
 
-type WifiColumns = Pick<Restaurant, 'wifiSsid' | 'wifiPassword' | 'wifiSecurity' | 'wifiHidden'>;
+type WifiColumns = Pick<RestaurantConfig, 'wifiSsid' | 'wifiPassword' | 'wifiSecurity' | 'wifiHidden'>;
 
 const HEX_PATTERN = /^[0-9A-Fa-f]+$/;
 
@@ -37,13 +38,15 @@ export const toWifiColumns = (wifi: RestaurantWifiInput | null): WifiColumns => 
 };
 
 // Only the restaurant's own owner sees its Wi-Fi: root, other owners and anonymous callers get null.
+// Reads restaurant.config, which the caller loads.
 export const toOwnerWifi = (restaurant: Restaurant, user: AuthUser | undefined): RestaurantWifi | null => {
   const isOwnRestaurant = user?.role === Role.OWNER && user.restaurantUuid === restaurant.uuid;
-  if (!isOwnRestaurant || !restaurant.wifiSsid) return null;
+  const { config } = restaurant;
+  if (!isOwnRestaurant || !config?.wifiSsid) return null;
   return {
-    ssid: restaurant.wifiSsid,
-    password: restaurant.wifiPassword,
-    security: restaurant.wifiSecurity,
-    hidden: restaurant.wifiHidden,
+    ssid: config.wifiSsid,
+    password: config.wifiPassword,
+    security: config.wifiSecurity,
+    hidden: config.wifiHidden,
   };
 };
