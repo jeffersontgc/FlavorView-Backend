@@ -3,9 +3,15 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import type { AuthUser } from '../../types/auth.js';
-import { getOwnRestaurantId, getOwnRestaurantUuid } from '../../auth/utils/owner-scope.js';
+import {
+  getOwnRestaurantId,
+  getOwnRestaurantUuid,
+} from '../../auth/utils/owner-scope.js';
 import { PaginationInput } from '../../common/dto/pagination.input.js';
+import { RestaurantConfig } from '../../restaurant-configs/restaurant-configs.entity.js';
+import { RestaurantConfigsService } from '../../restaurant-configs/services/restaurant-configs.service.js';
 import { UUID_VERSION } from '../../utils/constants.js';
+import { MenuTemplate } from '../../utils/enums/menu-template.js';
 import { Role } from '../../utils/roles.js';
 import { SuccessReponse } from '../../utils/success.js';
 import { CreateRestaurantInput } from '../dto/create-restaurant.input.js';
@@ -18,7 +24,6 @@ import { PaginatedRestaurants } from '../models/paginated-restaurants.model.js';
 import { Restaurant } from '../restaurants.entity.js';
 import { RestaurantService } from '../services/restaurant.service.js';
 
-
 /**
  * Root manages every restaurant by uuid (global console). An owner only
  * reaches their own one through the `my*` operations, which take no uuid: the
@@ -26,12 +31,19 @@ import { RestaurantService } from '../services/restaurant.service.js';
  */
 @Resolver(() => Restaurant)
 export class RestaurantResolver {
-  constructor(private readonly restaurantService: RestaurantService) {}
+  constructor(
+    private readonly restaurantService: RestaurantService,
+    private readonly restaurantConfigsService: RestaurantConfigsService,
+  ) {}
 
   @Roles(Role.ROOT)
   @Query(() => Restaurant)
   restaurant(
-    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    @Args(
+      'uuid',
+      { type: () => String },
+      new ParseUUIDPipe({ version: UUID_VERSION }),
+    )
     uuid: string,
   ): Promise<Restaurant> {
     return this.restaurantService.findByUuid(uuid);
@@ -66,7 +78,9 @@ export class RestaurantResolver {
   // The owner account (`args.owner`, required) is created in the same transaction.
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
-  createRestaurant(@Args('args') args: CreateRestaurantInput): Promise<SuccessReponse> {
+  createRestaurant(
+    @Args('args') args: CreateRestaurantInput,
+  ): Promise<SuccessReponse> {
     return this.restaurantService.create(args);
   }
 
@@ -75,7 +89,11 @@ export class RestaurantResolver {
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
   deactivateOwner(
-    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    @Args(
+      'uuid',
+      { type: () => String },
+      new ParseUUIDPipe({ version: UUID_VERSION }),
+    )
     uuid: string,
   ): Promise<SuccessReponse> {
     return this.restaurantService.setOwnerActive(uuid, false);
@@ -85,7 +103,11 @@ export class RestaurantResolver {
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
   activateOwner(
-    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    @Args(
+      'uuid',
+      { type: () => String },
+      new ParseUUIDPipe({ version: UUID_VERSION }),
+    )
     uuid: string,
   ): Promise<SuccessReponse> {
     return this.restaurantService.setOwnerActive(uuid, true);
@@ -94,7 +116,11 @@ export class RestaurantResolver {
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
   updateRestaurant(
-    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    @Args(
+      'uuid',
+      { type: () => String },
+      new ParseUUIDPipe({ version: UUID_VERSION }),
+    )
     uuid: string,
     @Args('args') args: UpdateRestaurantInput,
   ): Promise<SuccessReponse> {
@@ -110,13 +136,29 @@ export class RestaurantResolver {
     return this.restaurantService.update(getOwnRestaurantUuid(user), args);
   }
 
+  // The enum type already rejects any other value.
+  @Roles(Role.OWNER)
+  @Mutation(() => RestaurantConfig)
+  updateMyMenuTemplate(
+    @CurrentUser() user: AuthUser,
+    @Args('template', { type: () => MenuTemplate }) template: MenuTemplate,
+  ): Promise<RestaurantConfig> {
+    return this.restaurantConfigsService.updateMenuTemplate(
+      getOwnRestaurantId(user),
+      template,
+    );
+  }
+
   @Roles(Role.ROOT)
   @Mutation(() => SuccessReponse)
   removeRestaurant(
-    @Args('uuid', { type: () => String }, new ParseUUIDPipe({ version: UUID_VERSION }))
+    @Args(
+      'uuid',
+      { type: () => String },
+      new ParseUUIDPipe({ version: UUID_VERSION }),
+    )
     uuid: string,
   ): Promise<SuccessReponse> {
     return this.restaurantService.remove(uuid);
   }
-
 }

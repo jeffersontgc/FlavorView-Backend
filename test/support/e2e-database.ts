@@ -5,6 +5,7 @@ import { Category } from '../../src/categories/categories.entity.js';
 import { DishScanPhoto } from '../../src/dish-scans/dish-scan-photos.entity.js';
 import { DishScan } from '../../src/dish-scans/dish-scans.entity.js';
 import { Dish } from '../../src/dishes/entity/dishes.entity.js';
+import { RestaurantConfig } from '../../src/restaurant-configs/restaurant-configs.entity.js';
 import { Restaurant } from '../../src/restaurants/restaurants.entity.js';
 import { Role as RoleEntity } from '../../src/roles/roles.entity.js';
 import { User } from '../../src/users/users.entity.js';
@@ -23,6 +24,7 @@ const DATA_TABLES = [
   'dishes',
   'categories',
   'users',
+  'restaurant_configs',
   'restaurants',
 ];
 
@@ -51,6 +53,7 @@ export interface RestaurantOptions {
 
 export interface SeededOwner {
   restaurant: Restaurant;
+  config: RestaurantConfig;
   user: User;
   email: string;
 }
@@ -77,6 +80,12 @@ export const createRestaurantWithOwner = async (
       uuid: uuidv4(),
       name: `E2E ${suffix}`,
       slug: `e2e-${suffix}`,
+    }),
+  );
+  const config = await dataSource.getRepository(RestaurantConfig).save(
+    dataSource.getRepository(RestaurantConfig).create({
+      uuid: uuidv4(),
+      restaurantId: restaurant.id,
       currency: Currency.NIO,
       supportedCurrencies: [Currency.NIO, Currency.USD],
       exchangeRate: 36.6,
@@ -97,7 +106,7 @@ export const createRestaurantWithOwner = async (
       passwordHash: await getPasswordHash(),
     }),
   );
-  return { restaurant, user, email };
+  return { restaurant, config, user, email };
 };
 
 export const createRootUser = async (
@@ -176,15 +185,13 @@ export const addScanPhotoRows = async (
   scan: DishScan,
   count: number,
 ): Promise<void> => {
-  await dataSource
-    .getRepository(DishScanPhoto)
-    .insert(
-      Array.from({ length: count }, (_, index) => ({
-        scanId: scan.id,
-        index,
-        ring: ScanRing.LOW,
-      })),
-    );
+  await dataSource.getRepository(DishScanPhoto).insert(
+    Array.from({ length: count }, (_, index) => ({
+      scanId: scan.id,
+      index,
+      ring: ScanRing.LOW,
+    })),
+  );
   await dataSource
     .getRepository(DishScan)
     .update({ id: scan.id }, { photosCount: count });

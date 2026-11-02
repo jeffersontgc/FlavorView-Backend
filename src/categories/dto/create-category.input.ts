@@ -2,6 +2,7 @@ import { Field, InputType, Int } from '@nestjs/graphql';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -11,7 +12,11 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { COLUMN_LENGTH, INTEGER_COLUMN_MAX } from '../../utils/constants.js';
+import {
+  CATEGORY_ICONS,
+  COLUMN_LENGTH,
+  INTEGER_COLUMN_MAX,
+} from '../../utils/constants.js';
 import { SLUG_PATTERN } from '../../utils/utils.js';
 
 const trimText = ({ value }: { value: unknown }) =>
@@ -27,15 +32,20 @@ export class CreateCategoryInput {
   @IsString()
   @IsNotEmpty()
   @MaxLength(COLUMN_LENGTH.NAME)
-  @Field(() => String, { description: 'Name shown on the menu (e.g. "Entradas")' })
+  @Field(() => String, {
+    description: 'Name shown on the menu (e.g. "Entradas")',
+  })
   name: string;
 
   @IsOptional()
-  @Matches(SLUG_PATTERN, { message: 'slug must be lower-case words joined by dashes' })
+  @Matches(SLUG_PATTERN, {
+    message: 'slug must be lower-case words joined by dashes',
+  })
   @MaxLength(COLUMN_LENGTH.SLUG)
   @Field(() => String, {
     nullable: true,
-    description: 'Unique within the restaurant; generated from the name when omitted',
+    description:
+      'Unique within the restaurant; generated from the name when omitted',
   })
   slug?: string;
 
@@ -44,6 +54,15 @@ export class CreateCategoryInput {
   @IsString()
   @Field(() => String, { nullable: true })
   description?: string;
+
+  @IsOptional()
+  @IsIn(CATEGORY_ICONS)
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Icon shown next to the name (a Lucide name from the allowed list); null removes it',
+  })
+  icon?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -59,7 +78,8 @@ export class CreateCategoryInput {
   @IsBoolean()
   @Field(() => Boolean, {
     nullable: true,
-    description: 'Active when omitted on creation; left unchanged when omitted on update',
+    description:
+      'Active when omitted on creation; left unchanged when omitted on update',
   })
   isActive?: boolean;
 }

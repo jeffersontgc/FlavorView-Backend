@@ -1,4 +1,5 @@
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
+import { MenuTemplate } from '../../utils/enums/menu-template.js';
 import { Currency } from '../../utils/enums/restaurants.js';
 
 /**
@@ -13,7 +14,9 @@ export class PublicMenuDishOptionItem {
   @Field(() => String)
   name: string;
 
-  @Field(() => Float, { description: 'Added to the dish price, in the main currency' })
+  @Field(() => Float, {
+    description: 'Added to the dish price, in the main currency',
+  })
   additionalPrice: number;
 }
 
@@ -52,23 +55,30 @@ export class PublicMenuDish {
   @Field(() => String, { nullable: true })
   description: string | null;
 
-  @Field(() => Float, { description: 'In the main currency; convert with exchangeRate' })
+  @Field(() => Float, {
+    description: 'In the main currency; convert with exchangeRate',
+  })
   price: number;
 
   @Field(() => String, { nullable: true })
   imageUrl: string | null;
 
-  @Field(() => [String], { description: 'Every photo of the dish, the main one (imageUrl) first' })
+  @Field(() => [String], {
+    description: 'Every photo of the dish, the main one (imageUrl) first',
+  })
   imageUrls: string[];
 
-  @Field(() => String, { nullable: true, description: '.glb model (Android and web viewer)' })
+  @Field(() => String, {
+    nullable: true,
+    description: '.glb model (Android and web viewer)',
+  })
   modelGlbUrl: string | null;
 
-  @Field(() => String, { nullable: true, description: '.usdz model (iOS AR Quick Look)' })
+  @Field(() => String, {
+    nullable: true,
+    description: '.usdz model (iOS AR Quick Look)',
+  })
   modelUsdzUrl: string | null;
-
-  @Field(() => Boolean, { description: 'false: shown as sold out' })
-  isAvailable: boolean;
 
   @Field(() => [PublicMenuDishOption])
   options: PublicMenuDishOption[];
@@ -88,7 +98,12 @@ export class PublicMenuCategory {
   @Field(() => String, { nullable: true })
   description: string | null;
 
-  @Field(() => [PublicMenuDish], { description: 'Dishes in menu order, sold-out ones included' })
+  @Field(() => String, { nullable: true, description: 'Lucide icon name' })
+  icon: string | null;
+
+  @Field(() => [PublicMenuDish], {
+    description: 'Available dishes in menu order',
+  })
   dishes: PublicMenuDish[];
 }
 
@@ -118,23 +133,41 @@ export class PublicMenu {
   @Field(() => String, { nullable: true })
   phone: string | null;
 
-  @Field(() => String, { nullable: true, description: 'Accent color (#RRGGBB); the client falls back to its default' })
+  @Field(() => String, {
+    nullable: true,
+    description: 'Accent color (#RRGGBB); the client falls back to its default',
+  })
   brandColor: string | null;
 
   @Field(() => Currency, { description: 'Currency prices are stored in' })
   currency: Currency;
 
-  @Field(() => [Currency], { description: 'Currencies the diner can switch to' })
+  @Field(() => [Currency], {
+    description: 'Currencies the diner can switch to',
+  })
   supportedCurrencies: Currency[];
 
   @Field(() => Float)
   exchangeRate: number;
 
-  @Field(() => [PublicMenuCategory], { description: 'Active categories, in menu order' })
+  @Field(() => MenuTemplate, { description: 'Layout the owner picked' })
+  menuTemplate: MenuTemplate;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Dish the impacto template highlights (most viewed lately); null for the other templates',
+  })
+  featuredDishUuid: string | null;
+
+  @Field(() => [PublicMenuCategory], {
+    description: 'Active categories, in menu order',
+  })
   categories: PublicMenuCategory[];
 
   @Field(() => Date, {
-    description: 'Latest change to the restaurant, its active categories or their dishes (sitemap lastmod, share image version)',
+    description:
+      'Latest change to the restaurant, its active categories or their dishes (sitemap lastmod, share image version)',
   })
   updatedAt: Date;
 }

@@ -8,6 +8,7 @@ export const DEFAULT_REFRESH_TOKEN_EXPIRATION = '7d';
 export const jwtConfig = registerAs('jwt', () => ({
   accessSecret: process.env.ACCESS_TOKEN_SECRET ?? '',
   refreshSecret: process.env.REFRESH_TOKEN_SECRET ?? '',
+  menuPreviewSecret: process.env.MENU_PREVIEW_TOKEN_SECRET ?? '',
   accessTtlMs:
     parseDurationMs(process.env.ACCESS_TOKEN_EXPIRATION) ??
     (parseDurationMs(DEFAULT_ACCESS_TOKEN_EXPIRATION) as number),

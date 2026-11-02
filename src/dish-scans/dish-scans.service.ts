@@ -13,7 +13,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getOwnRestaurantId } from '../auth/utils/owner-scope.js';
 import { runInTransaction } from '../database/utils/run-in-transaction.js';
 import { Dish } from '../dishes/entity/dishes.entity.js';
-import { Restaurant } from '../restaurants/restaurants.entity.js';
+import { RestaurantConfig } from '../restaurant-configs/restaurant-configs.entity.js';
 import { FileStorage } from '../storage/file-storage.js';
 import type { AuthUser } from '../types/auth.js';
 import {
@@ -57,7 +57,8 @@ const DISCARDABLE_STATUSES: readonly DishScanStatus[] = [
 interface LockedScanContext {
   scan: DishScan;
   dish: Dish;
-  restaurant: Restaurant | null;
+  // Config of the restaurant, locked while it is held: it serializes the slot accounting.
+  restaurantConfig: RestaurantConfig | null;
 }
 
 type DomainErrorType = new (response: string | object) => HttpException;
@@ -161,12 +162,12 @@ export class DishScansService {
     const restaurantId = getOwnRestaurantId(user);
     const manager = this.dataSource.manager;
     const dish = await this.findOwnDish(manager, restaurantId, dishUuid);
-    const restaurant = await manager.findOne(Restaurant, {
-      where: { id: restaurantId },
+    const restaurantConfig = await manager.findOne(RestaurantConfig, {
+      where: { restaurantId },
     });
-    if (!restaurant)
+    if (!restaurantConfig)
       throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
-    this.assertArActive(restaurant);
+    this.assertArActive(restaurantConfig);
 
     const activeScan = await this.findActiveScan(manager, dish.id);
     if (activeScan) return activeScan;
@@ -174,7 +175,7 @@ export class DishScansService {
     await this.assertSentScansBelowCap(manager, dish.id);
     // Advisory here; `submit` re-checks under the restaurant lock.
     if (!dish.arSlotConsumedAt) {
-      await this.assertSlotAvailable(manager, restaurant);
+      await this.assertSlotAvailable(manager, restaurantConfig);
     }
 
     try {
@@ -207,13 +208,13 @@ export class DishScansService {
     const restaurantId = getOwnRestaurantId(user);
 
     return runInTransaction(this.dataSource, async (manager) => {
-      const { scan, dish, restaurant } = await this.lockScanContext(
+      const { scan, dish, restaurantConfig } = await this.lockScanContext(
         manager,
         restaurantId,
         scanUuid,
         true,
       );
-      if (!restaurant)
+      if (!restaurantConfig)
         throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
 
       if (!(PHOTO_UPLOAD_STATUSES as readonly string[]).includes(scan.status)) {
@@ -226,7 +227,7 @@ export class DishScansService {
         );
       }
 
-      this.assertArActive(restaurant);
+      this.assertArActive(restaurantConfig);
       if (scan.photosCount < DISH_SCAN_LIMITS.MIN_PHOTOS) {
         throwDomainError(
           BadRequestException,
@@ -238,7 +239,7 @@ export class DishScansService {
 
       const now = new Date();
       if (!dish.arSlotConsumedAt) {
-        await this.assertSlotAvailable(manager, restaurant);
+        await this.assertSlotAvailable(manager, restaurantConfig);
         await manager.update(Dish, { id: dish.id }, { arSlotConsumedAt: now });
       }
 
@@ -306,13 +307,13 @@ export class DishScansService {
     const restaurantId = getOwnRestaurantId(user);
 
     return runInTransaction(this.dataSource, async (manager) => {
-      const { scan, dish, restaurant } = await this.lockScanContext(
+      const { scan, dish, restaurantConfig } = await this.lockScanContext(
         manager,
         restaurantId,
         scanUuid,
         true,
       );
-      if (!restaurant)
+      if (!restaurantConfig)
         throw new NotFoundException(RESTAURANT_MESSAGES.NOT_FOUND);
       if (scan.status === DishScanStatus.APPLIED) return scan;
       if (scan.status !== DishScanStatus.READY || !scan.glbKey) {
@@ -329,7 +330,7 @@ export class DishScansService {
         { status: DishScanStatus.READY },
       );
       if (!dish.arSlotConsumedAt) {
-        await this.assertSlotAvailable(manager, restaurant);
+        await this.assertSlotAvailable(manager, restaurantConfig);
       }
       await manager.update(
         Dish,
@@ -422,7 +423,7 @@ export class DishScansService {
   }
 
   /**
-   * Locks restaurant (optional) -> dish -> scan, in that order, and returns
+   * Locks restaurant config (optional) -> dish -> scan, in that order, and returns
    * them. The scan is read first without a lock only to learn its dish.
    */
   private async lockScanContext(
@@ -437,9 +438,9 @@ export class DishScansService {
     if (!unlockedScan)
       throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
 
-    const restaurant = shouldLockRestaurant
-      ? await manager.findOne(Restaurant, {
-          where: { id: restaurantId },
+    const restaurantConfig = shouldLockRestaurant
+      ? await manager.findOne(RestaurantConfig, {
+          where: { restaurantId },
           lock: { mode: 'pessimistic_write' },
         })
       : null;
@@ -451,7 +452,7 @@ export class DishScansService {
       lock: { mode: 'pessimistic_write' },
     });
     if (!scan) throw new NotFoundException(DISH_SCAN_MESSAGES.NOT_FOUND);
-    return { scan, dish, restaurant };
+    return { scan, dish, restaurantConfig };
   }
 
   /**
@@ -471,8 +472,8 @@ export class DishScansService {
     return query.getOne();
   }
 
-  private assertArActive(restaurant: Restaurant): void {
-    if (!restaurant.arDishesActive) {
+  private assertArActive(restaurantConfig: RestaurantConfig): void {
+    if (!restaurantConfig.arDishesActive) {
       throwDomainError(
         ForbiddenException,
         DISH_SCAN_ERROR_CODES.AR_INACTIVE,
@@ -502,17 +503,17 @@ export class DishScansService {
   // Live dishes of the restaurant that consumed a slot count against its limit.
   private async assertSlotAvailable(
     manager: EntityManager,
-    restaurant: Restaurant,
+    restaurantConfig: RestaurantConfig,
   ): Promise<void> {
     const used = await manager
       .createQueryBuilder(Dish, 'dish')
       .innerJoin('dish.category', 'category')
       .where('category.restaurantId = :restaurantId', {
-        restaurantId: restaurant.id,
+        restaurantId: restaurantConfig.restaurantId,
       })
       .andWhere('dish.arSlotConsumedAt IS NOT NULL')
       .getCount();
-    if (used >= restaurant.arDishesLimit) {
+    if (used >= restaurantConfig.arDishesLimit) {
       throwDomainError(
         ConflictException,
         DISH_SCAN_ERROR_CODES.AR_LIMIT_REACHED,

@@ -58,6 +58,8 @@ export const COLUMN_LENGTH = {
   CURRENCY_CODE: 3,
   ROLE_VALUE: 50,
   EVENT_TYPE: 50,
+  // Lucide icon name of a category.
+  ICON: 40,
   // Hex SHA-256 of a refresh token.
   TOKEN_HASH: 64,
   IP_ADDRESS: 64,
@@ -82,7 +84,8 @@ export const RESTAURANT_MESSAGES = {
   SLUG_TAKEN: 'Slug already in use by another restaurant',
   CURRENCY_NOT_SUPPORTED:
     'The main currency must be one of the supported currencies',
-  IMAGE_URL_NOT_ALLOWED: 'Logo and cover URLs must use https or point to the FlavorView file storage',
+  IMAGE_URL_NOT_ALLOWED:
+    'Logo and cover URLs must use https or point to the FlavorView file storage',
 } as const;
 
 // Characters of the uuid appended to a generated slug that is already taken.
@@ -127,6 +130,7 @@ export const RECENT_DISHES_LIMIT = 5;
 export const MENU_MESSAGES = {
   NOT_FOUND: 'Menu not found',
   UNAVAILABLE: 'Menu unavailable',
+  INVALID_PREVIEW_TOKEN: 'Invalid or expired preview link',
 } as const;
 
 // Machine-readable `extensions.code` of the public menu errors, mapped to Spanish copy by the web app.
@@ -147,6 +151,17 @@ export const PUBLIC_MENU_INDEX = {
   THROTTLE: { limit: 30, ttl: 60_000 },
 } as const;
 
+// Owner's menu-preview link: a short-lived JWT the web app sends back to `menuPreview`.
+export const MENU_PREVIEW_TOKEN = {
+  AUDIENCE: 'menu-preview',
+  TTL: '15m',
+} as const;
+
+// Views of the last N days decide the featured dish of the `impacto` template.
+export const FEATURED_DISH_WINDOW_DAYS = 30;
+
+export const MS_PER_DAY = 86_400_000;
+
 // Position of the first element of an ordered list (categories, dishes...).
 export const FIRST_SORT_ORDER = 0;
 
@@ -162,7 +177,11 @@ export const DISH_LIMITS = {
 
 // Images and models may also come from our own storage, which is plain http on localhost in development:
 // the services then check that a non-https URL is under the storage base (FileStorage.isPublicUrl).
-export const STORED_OR_HTTPS_URL = { protocols: ['https', 'http'], require_protocol: true, require_tld: false };
+export const STORED_OR_HTTPS_URL = {
+  protocols: ['https', 'http'],
+  require_protocol: true,
+  require_tld: false,
+};
 
 // Public URL of a 3D model: the file extension tells the viewer the format.
 export const MODEL_URL_PATTERNS = {
@@ -173,11 +192,14 @@ export const MODEL_URL_PATTERNS = {
 export const DISH_MESSAGES = {
   NOT_FOUND: 'Dish not found',
   SLUG_TAKEN: 'Slug already in use by another dish of this category',
-  MODEL_URL_NOT_ALLOWED: 'Model URLs must use https or point to the FlavorView file storage',
-  PHOTO_URL_NOT_ALLOWED: 'Photo URLs must use https or point to the FlavorView file storage',
+  MODEL_URL_NOT_ALLOWED:
+    'Model URLs must use https or point to the FlavorView file storage',
+  PHOTO_URL_NOT_ALLOWED:
+    'Photo URLs must use https or point to the FlavorView file storage',
   TOO_MANY_PHOTOS: `A dish has at most ${DISH_LIMITS.MAX_PHOTOS} photos`,
   DUPLICATE_PHOTOS: 'A photo appears more than once',
-  MAIN_PHOTO_NOT_IN_PHOTOS: 'The main photo (imageUrl) must be one of imageUrls',
+  MAIN_PHOTO_NOT_IN_PHOTOS:
+    'The main photo (imageUrl) must be one of imageUrls',
   // Optimistic concurrency: the form was rendered from an older version of the dish
   CHANGED_SINCE_READ: 'The dish changed since it was read',
 } as const;
@@ -497,3 +519,36 @@ export const IMAGE_UPLOAD_MESSAGES = {
   OTHER_RESTAURANT: 'Owners can only upload images for their own restaurant',
   NO_RESTAURANT: 'The account has no restaurant',
 } as const;
+
+// Lucide icon names a category may use; they must also exist in the web app's icon registry.
+export const CATEGORY_ICONS = [
+  'utensils',
+  'salad',
+  'soup',
+  'beef',
+  'drumstick',
+  'fish',
+  'shrimp',
+  'pizza',
+  'sandwich',
+  'egg-fried',
+  'croissant',
+  'cake-slice',
+  'ice-cream-cone',
+  'cookie',
+  'coffee',
+  'cup-soda',
+  'wine',
+  'beer',
+  'martini',
+  'citrus',
+] as const;
+
+export const DISH_VIEWED_EVENT = 'analytics.dish-viewed';
+
+export const DISH_VIEW_THROTTLER = 'dish-views';
+
+// Per IP: a diner opens a few dishes per visit; the limit only stops floods.
+export const DISH_VIEW_THROTTLE = { limit: 60, ttl: 60_000 } as const;
+
+export const DISH_VIEW_PLATFORMS = ['ios', 'android', 'other'] as const;

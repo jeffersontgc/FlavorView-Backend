@@ -43,6 +43,9 @@ services:
         sync: false
       - key: REFRESH_TOKEN_SECRET
         sync: false
+      # Signs the owner's menu preview links (must differ from the JWT secrets)
+      - key: MENU_PREVIEW_TOKEN_SECRET
+        sync: false
       - key: FLAVORVIEW_INTERNAL_SECRET
         sync: false
       - key: CORS_ORIGINS

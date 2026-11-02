@@ -4,6 +4,7 @@ import { ConfigModule, ConfigType } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
 import { JwtModule } from '@nestjs/jwt';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -66,6 +67,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     JwtModule.register({}),
     // @Interval handlers (the dish scan worker).
     ScheduleModule.forRoot(),
+    // In-process events: the public menu reports diner actions without waiting for their storage.
+    EventEmitterModule.forRoot(),
     DatabaseModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,

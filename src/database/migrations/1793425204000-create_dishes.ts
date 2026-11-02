@@ -18,6 +18,7 @@ export class CreateDishes1793425204000 implements MigrationInterface {
         "model_usdz_url" character varying(2048),
         "is_available" boolean NOT NULL DEFAULT true,
         "sort_order" integer NOT NULL DEFAULT '0',
+        "ar_slot_consumed_at" TIMESTAMP WITH TIME ZONE,
         "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "deleted_at" TIMESTAMP WITH TIME ZONE,

@@ -2,8 +2,12 @@ import type { Category } from '../../categories/categories.entity.js';
 import type { DishOptionItem } from '../../dishes/entity/dish_option_items.entity.js';
 import type { DishOption } from '../../dishes/entity/dish_options.entity.js';
 import type { Dish } from '../../dishes/entity/dishes.entity.js';
-import { orderMainFirst, readDishPhotos } from '../../dishes/utils/dish-photos.js';
+import {
+  orderMainFirst,
+  readDishPhotos,
+} from '../../dishes/utils/dish-photos.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
+import type { MenuTemplate } from '../../utils/enums/menu-template.js';
 import type {
   PublicMenu,
   PublicMenuCategory,
@@ -14,7 +18,9 @@ import type {
 
 // Every mapper copies field by field: nothing reaches the diner unless listed.
 
-const toPublicMenuDishOptionItem = (item: DishOptionItem): PublicMenuDishOptionItem => ({
+const toPublicMenuDishOptionItem = (
+  item: DishOptionItem,
+): PublicMenuDishOptionItem => ({
   uuid: item.uuid,
   name: item.name,
   additionalPrice: item.additionalPrice,
@@ -40,7 +46,6 @@ const toPublicMenuDish = (dish: Dish, isArActive: boolean): PublicMenuDish => ({
   imageUrls: orderMainFirst(readDishPhotos(dish)),
   modelGlbUrl: isArActive ? dish.modelGlbUrl : null,
   modelUsdzUrl: isArActive ? dish.modelUsdzUrl : null,
-  isAvailable: dish.isAvailable,
   options: (dish.options ?? []).map(toPublicMenuDishOption),
 });
 
@@ -53,6 +58,7 @@ const toPublicMenuCategory = (
   name: category.name,
   slug: category.slug,
   description: category.description,
+  icon: category.icon,
   dishes: dishes.map((dish) => toPublicMenuDish(dish, isArActive)),
 });
 
@@ -60,23 +66,37 @@ const toPublicMenuCategory = (
 const groupByCategoryId = (dishes: Dish[]): Map<number, Dish[]> => {
   const dishesByCategory = new Map<number, Dish[]>();
   for (const dish of dishes) {
-    dishesByCategory.set(dish.categoryId, [...(dishesByCategory.get(dish.categoryId) ?? []), dish]);
+    dishesByCategory.set(dish.categoryId, [
+      ...(dishesByCategory.get(dish.categoryId) ?? []),
+      dish,
+    ]);
   }
   return dishesByCategory;
 };
 
 // Latest change among the restaurant, its active categories and their live dishes: the same date the menu index
 // (RestaurantService.findServingMenuRefs) computes in SQL.
-const getLatestChange = (restaurant: Restaurant, categories: Category[], dishes: Dish[]): Date =>
+const getLatestChange = (
+  restaurant: Restaurant,
+  categories: Category[],
+  dishes: Dish[],
+): Date =>
   new Date(
     Math.max(
       restaurant.updatedAt.getTime(),
+      restaurant.config.updatedAt.getTime(),
       ...categories.map((category) => category.updatedAt.getTime()),
       ...dishes.map((dish) => dish.updatedAt.getTime()),
     ),
   );
 
-export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dishes: Dish[]): PublicMenu => {
+export const toPublicMenu = (
+  restaurant: Restaurant,
+  categories: Category[],
+  dishes: Dish[],
+  menuTemplate: MenuTemplate,
+  featuredDishUuid: string | null,
+): PublicMenu => {
   const dishesByCategory = groupByCategoryId(dishes);
   return {
     name: restaurant.name,
@@ -87,12 +107,18 @@ export const toPublicMenu = (restaurant: Restaurant, categories: Category[], dis
     city: restaurant.city,
     country: restaurant.country,
     phone: restaurant.phone,
-    brandColor: restaurant.brandColor,
-    currency: restaurant.currency,
-    supportedCurrencies: restaurant.supportedCurrencies,
-    exchangeRate: restaurant.exchangeRate,
+    brandColor: restaurant.config.brandColor,
+    currency: restaurant.config.currency,
+    supportedCurrencies: restaurant.config.supportedCurrencies,
+    exchangeRate: restaurant.config.exchangeRate,
+    menuTemplate,
+    featuredDishUuid,
     categories: categories.map((category) =>
-      toPublicMenuCategory(category, dishesByCategory.get(category.id) ?? [], restaurant.arDishesActive),
+      toPublicMenuCategory(
+        category,
+        dishesByCategory.get(category.id) ?? [],
+        restaurant.config.arDishesActive,
+      ),
     ),
     updatedAt: getLatestChange(restaurant, categories, dishes),
   };

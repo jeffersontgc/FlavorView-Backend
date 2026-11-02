@@ -57,6 +57,11 @@ export class Category {
   @Field(() => String, { nullable: true })
   description: string | null;
 
+  // Lucide icon name (one of CATEGORY_ICONS); the menu templates draw it next to the name.
+  @Column({ type: 'varchar', length: COLUMN_LENGTH.ICON, nullable: true })
+  @Field(() => String, { nullable: true })
+  icon: string | null;
+
   @Column({ name: 'sort_order', type: 'integer', default: 0 })
   @Field(() => Int)
   sortOrder: number;

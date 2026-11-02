@@ -5,7 +5,12 @@ import { UserSession } from '../user_sessions.entity.js';
 
 export type NewUserSession = Pick<
   UserSession,
-  'uuid' | 'userId' | 'refreshTokenHash' | 'expiresAt' | 'ipAddress' | 'userAgent'
+  | 'uuid'
+  | 'userId'
+  | 'refreshTokenHash'
+  | 'expiresAt'
+  | 'ipAddress'
+  | 'userAgent'
 >;
 
 @Injectable()
@@ -23,7 +28,7 @@ export class UserSessionsService {
   findWithUser(uuid: string): Promise<UserSession | null> {
     return this.sessionRepository.findOne({
       where: { uuid },
-      relations: { user: { role: true, restaurant: true } },
+      relations: { user: { role: true, restaurant: { config: true } } },
     });
   }
 

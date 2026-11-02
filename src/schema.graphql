@@ -29,6 +29,7 @@ type Category {
   deletedAt: DateTime
   description: String
   dishes: [Dish!]
+  icon: String
   isActive: Boolean!
   name: String!
   restaurant: Restaurant
@@ -45,6 +46,11 @@ type CategoryOverview {
 
 input CreateCategoryInput {
   description: String
+
+  """
+  Icon shown next to the name (a Lucide name from the allowed list); null removes it
+  """
+  icon: String
 
   """Active when omitted on creation; left unchanged when omitted on update"""
   isActive: Boolean
@@ -295,6 +301,19 @@ type MenuStats {
   unavailableDishesCount: Int!
 }
 
+enum MenuTemplate {
+  CLASICA
+  CRISTAL
+  FEED
+  FRESCA
+  GALERIA
+  IMPACTO
+  LATERAL
+  MERCADO
+  MOSAICO
+  RETRO
+}
+
 type Mutation {
   activateOwner(uuid: String!): SuccessReponse!
   applyDishScan(uuid: String!): DishScan!
@@ -302,9 +321,11 @@ type Mutation {
   createDish(args: CreateDishInput!): SuccessReponse!
   createDishOption(args: CreateDishOptionInput!, dishUuid: String!): SuccessReponse!
   createDishOptionItem(args: CreateDishOptionItemInput!, optionUuid: String!): SuccessReponse!
+  createMenuPreviewToken: String!
   createRestaurant(args: CreateRestaurantInput!): SuccessReponse!
   deactivateOwner(uuid: String!): SuccessReponse!
   discardDishScan(uuid: String!): DishScan!
+  recordDishView(input: RecordDishViewInput!): Boolean!
   refreshSession: AuthSessionResponse!
   removeCategory(uuid: String!): SuccessReponse!
   removeDish(uuid: String!): SuccessReponse!
@@ -319,6 +340,7 @@ type Mutation {
   updateDish(args: UpdateDishInput!, uuid: String!): SuccessReponse!
   updateDishOption(args: UpdateDishOptionInput!, uuid: String!): SuccessReponse!
   updateDishOptionItem(args: UpdateDishOptionItemInput!, uuid: String!): SuccessReponse!
+  updateMyMenuTemplate(template: MenuTemplate!): RestaurantConfig!
   updateMyRestaurant(args: UpdateMyRestaurantInput!): SuccessReponse!
   updateRestaurant(args: UpdateRestaurantInput!, uuid: String!): SuccessReponse!
 }
@@ -326,25 +348,19 @@ type Mutation {
 """The owner's own restaurant, with its guests Wi-Fi"""
 type OwnerRestaurant {
   address: String
-  arDishesActive: Boolean!
-  arDishesLimit: Int!
-  brandColor: String
   categories: [Category!]
   city: String
+  config: RestaurantConfig!
   country: String
   coverImageUrl: String
   createdAt: DateTime!
-  currency: Currency!
   deletedAt: DateTime
-  exchangeRate: Float!
-  isActive: Boolean!
   logoUrl: String
   name: String!
   owner: User
   phone: String
   slug: String!
   status: RestaurantStatus!
-  supportedCurrencies: [Currency!]!
   updatedAt: DateTime!
   uuid: String!
 
@@ -412,7 +428,15 @@ type PublicMenu {
   """Currency prices are stored in"""
   currency: Currency!
   exchangeRate: Float!
+
+  """
+  Dish the impacto template highlights (most viewed lately); null for the other templates
+  """
+  featuredDishUuid: String
   logoUrl: String
+
+  """Layout the owner picked"""
+  menuTemplate: MenuTemplate!
   name: String!
   phone: String
   slug: String!
@@ -429,8 +453,11 @@ type PublicMenu {
 type PublicMenuCategory {
   description: String
 
-  """Dishes in menu order, sold-out ones included"""
+  """Available dishes in menu order"""
   dishes: [PublicMenuDish!]!
+
+  """Lucide icon name"""
+  icon: String
   name: String!
   slug: String!
   uuid: String!
@@ -442,9 +469,6 @@ type PublicMenuDish {
 
   """Every photo of the dish, the main one (imageUrl) first"""
   imageUrls: [String!]!
-
-  """false: shown as sold out"""
-  isAvailable: Boolean!
 
   """.glb model (Android and web viewer)"""
   modelGlbUrl: String
@@ -488,6 +512,11 @@ type Query {
   categories(filter: CategoriesFilterInput, pagination: PaginationInput): PaginatedCategoryOverviews!
   dashboardStats: DashboardStats!
   me: User!
+
+  """
+  Menu of the restaurant the token was issued for, with the given template
+  """
+  menuPreview(template: MenuTemplate!, token: String!): PublicMenu!
   myArQuota: ArQuota!
   myCategories(pagination: PaginationInput): PaginatedCategories!
   myDish(uuid: String!): Dish!
@@ -508,26 +537,47 @@ type Query {
   restaurants(filter: RestaurantsFilterInput, pagination: PaginationInput): PaginatedRestaurants!
 }
 
+input RecordDishViewInput {
+  dishUuid: String!
+
+  """ios, android, other"""
+  platform: String
+
+  """Anonymous id of the diner visit"""
+  sessionId: String!
+
+  """Slug of the restaurant whose menu is open"""
+  slug: String!
+}
+
 type Restaurant {
   address: String
-  arDishesActive: Boolean!
-  arDishesLimit: Int!
-  brandColor: String
   categories: [Category!]
   city: String
+  config: RestaurantConfig!
   country: String
   coverImageUrl: String
   createdAt: DateTime!
-  currency: Currency!
   deletedAt: DateTime
-  exchangeRate: Float!
-  isActive: Boolean!
   logoUrl: String
   name: String!
   owner: User
   phone: String
   slug: String!
   status: RestaurantStatus!
+  updatedAt: DateTime!
+  uuid: String!
+}
+
+type RestaurantConfig {
+  arDishesActive: Boolean!
+  arDishesLimit: Int!
+  brandColor: String
+  createdAt: DateTime!
+  currency: Currency!
+  exchangeRate: Float!
+  isActive: Boolean!
+  menuTemplate: MenuTemplate!
   supportedCurrencies: [Currency!]!
   updatedAt: DateTime!
   uuid: String!
@@ -618,6 +668,11 @@ type SuccessReponse {
 
 input UpdateCategoryInput {
   description: String
+
+  """
+  Icon shown next to the name (a Lucide name from the allowed list); null removes it
+  """
+  icon: String
 
   """Active when omitted on creation; left unchanged when omitted on update"""
   isActive: Boolean
