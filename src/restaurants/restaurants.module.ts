@@ -12,7 +12,12 @@ import { Restaurant } from './restaurants.entity.js';
 import { RestaurantService } from './services/restaurant.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Restaurant, Dish]), UsersModule, StorageModule, RestaurantConfigsModule],
+  imports: [
+    TypeOrmModule.forFeature([Restaurant, Dish]),
+    UsersModule,
+    StorageModule,
+    RestaurantConfigsModule,
+  ],
   providers: [
     RestaurantService,
     RestaurantResolver,

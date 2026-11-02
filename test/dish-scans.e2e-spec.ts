@@ -8,6 +8,7 @@ import { Category } from '../src/categories/categories.entity.js';
 import { DishScanPhoto } from '../src/dish-scans/dish-scan-photos.entity.js';
 import { DishScan } from '../src/dish-scans/dish-scans.entity.js';
 import { Dish } from '../src/dishes/entity/dishes.entity.js';
+import { RestaurantConfig } from '../src/restaurant-configs/restaurant-configs.entity.js';
 import { Restaurant } from '../src/restaurants/restaurants.entity.js';
 import { DishScanStatus } from '../src/utils/enums/dish-scans.js';
 import {
@@ -283,8 +284,11 @@ describe('Dish scan lifecycle and AR quota (e2e)', () => {
       const owner = await givenOwner();
       const uuid = await givenScanReadyToSubmit(owner);
       await dataSource
-        .getRepository(Restaurant)
-        .update({ id: owner.restaurant.id }, { arDishesActive: false });
+        .getRepository(RestaurantConfig)
+        .update(
+          { restaurantId: owner.restaurant.id },
+          { arDishesActive: false },
+        );
 
       const result = await submit(owner, uuid);
 
@@ -764,9 +768,14 @@ describe('Dish scan lifecycle and AR quota (e2e)', () => {
 
     it('answers AR_LIMIT_REACHED when re-applying with the limit full, and leaves the dish without a model', async () => {
       const owner = await givenOwner({ arDishesLimit: 1 });
-      const scan = await givenSentScan(owner, DishScanStatus.READY, owner.dish, {
-        glbKey: 'scans/a/model.glb',
-      });
+      const scan = await givenSentScan(
+        owner,
+        DishScanStatus.READY,
+        owner.dish,
+        {
+          glbKey: 'scans/a/model.glb',
+        },
+      );
       // Another dish took the only slot while this one had no model
       await createDish(dataSource, owner.categoryId, {
         arSlotConsumedAt: new Date(),
@@ -793,9 +802,14 @@ describe('Dish scan lifecycle and AR quota (e2e)', () => {
         await gql(app, owner.token, MY_DISH_VERSION, { uuid: owner.dish.uuid })
       ).data?.myDish.updatedAt as string;
       // The phone applies a scan after the desktop form was rendered
-      const scan = await givenSentScan(owner, DishScanStatus.READY, owner.dish, {
-        glbKey: 'scans/x/model.glb',
-      });
+      const scan = await givenSentScan(
+        owner,
+        DishScanStatus.READY,
+        owner.dish,
+        {
+          glbKey: 'scans/x/model.glb',
+        },
+      );
       await new Promise((resolve) => setTimeout(resolve, 5));
       await gql(app, owner.token, APPLY, { uuid: scan.uuid });
 
@@ -900,9 +914,14 @@ describe('Dish scan lifecycle and AR quota (e2e)', () => {
       const owner = await givenOwner();
       const ready = await givenSentScan(owner, DishScanStatus.READY);
       const otherDish = await createDish(dataSource, owner.categoryId);
-      const otherScan = await createScan(dataSource, otherDish, owner.restaurant.id, {
-        status: DishScanStatus.UPLOADING,
-      });
+      const otherScan = await createScan(
+        dataSource,
+        otherDish,
+        owner.restaurant.id,
+        {
+          status: DishScanStatus.UPLOADING,
+        },
+      );
 
       await gql(app, owner.token, REMOVE_DISH, { uuid: owner.dish.uuid });
 

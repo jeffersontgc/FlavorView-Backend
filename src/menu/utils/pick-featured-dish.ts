@@ -16,7 +16,9 @@ export const pickFeaturedDish = (
   visibleDishes: FeaturedCandidate[],
   views: DishViews[],
 ): string | null => {
-  const viewsByDishId = new Map(views.map((entry) => [entry.dishId, entry.views]));
+  const viewsByDishId = new Map(
+    views.map((entry) => [entry.dishId, entry.views]),
+  );
   let featured: FeaturedCandidate | null = null;
   let featuredViews = -1;
   for (const dish of visibleDishes) {

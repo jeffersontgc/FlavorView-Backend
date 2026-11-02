@@ -8,7 +8,9 @@ import { AnalyticsEventsService } from '../services/analytics_events.service.js'
 export class DishViewedListener {
   private readonly logger = new Logger(DishViewedListener.name);
 
-  constructor(private readonly analyticsEventsService: AnalyticsEventsService) {}
+  constructor(
+    private readonly analyticsEventsService: AnalyticsEventsService,
+  ) {}
 
   // Background work: nobody awaits it, so a failure is logged and never re-thrown.
   @OnEvent(DISH_VIEWED_EVENT, { async: true })

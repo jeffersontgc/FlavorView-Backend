@@ -15,9 +15,17 @@ import { runInTransaction } from '../../database/utils/run-in-transaction.js';
 import { UsersService } from '../../users/services/users.service.js';
 import { FileStorage } from '../../storage/file-storage.js';
 import { RESTAURANT_MESSAGES } from '../../utils/constants.js';
-import { type Currency, RestaurantState, RestaurantStatus } from '../../utils/enums/restaurants.js';
+import {
+  type Currency,
+  RestaurantState,
+  RestaurantStatus,
+} from '../../utils/enums/restaurants.js';
 import { assertNoNullFields } from '../../utils/helpers.js';
-import { formatResponse, getSkip, sanitizeSearchTerm } from '../../utils/pagination.js';
+import {
+  formatResponse,
+  getSkip,
+  sanitizeSearchTerm,
+} from '../../utils/pagination.js';
 import { RESPONSE_STATUS } from '../../utils/status.js';
 import type { SuccessReponse } from '../../utils/success.js';
 import { buildUniqueSlug } from '../../utils/utils.js';
@@ -44,12 +52,17 @@ const REQUIRED_FIELDS = [
 
 // A restaurant is "active" when switched on (its config) and its owner is active; any other one is "inactive".
 // Queries using it join `restaurant.config` as `config`.
-const ACTIVE_CONDITION = 'config.isActive = true AND restaurant.status = :active';
+const ACTIVE_CONDITION =
+  'config.isActive = true AND restaurant.status = :active';
 
 const HTTPS_PREFIX = 'https://';
 
 // A menu in the public index (sitemap): its link, its latest change and its cover.
-export type ServingMenuRef = { slug: string; updatedAt: Date; coverImageUrl: string | null };
+export type ServingMenuRef = {
+  slug: string;
+  updatedAt: Date;
+  coverImageUrl: string | null;
+};
 
 const assertCurrencySupported = (
   currency: Currency,
@@ -74,9 +87,14 @@ export class RestaurantService {
   ) {}
 
   // A logo or cover URL is https, or one of our own stored images (http on localhost in development).
-  private assertImageUrlsAllowed(args: Pick<UpdateRestaurantInput, 'logoUrl' | 'coverImageUrl'>): void {
-    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
-    if ([args.logoUrl, args.coverImageUrl].some((url) => url && !isAllowed(url))) {
+  private assertImageUrlsAllowed(
+    args: Pick<UpdateRestaurantInput, 'logoUrl' | 'coverImageUrl'>,
+  ): void {
+    const isAllowed = (url: string) =>
+      url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+    if (
+      [args.logoUrl, args.coverImageUrl].some((url) => url && !isAllowed(url))
+    ) {
       throw new BadRequestException(RESTAURANT_MESSAGES.IMAGE_URL_NOT_ALLOWED);
     }
   }
@@ -88,20 +106,32 @@ export class RestaurantService {
    */
   async create(args: CreateRestaurantInput): Promise<SuccessReponse> {
     const { owner, ...restaurantData } = args;
-    const { restaurantFields, configFields } = splitRestaurantInput(restaurantData);
+    const { restaurantFields, configFields } =
+      splitRestaurantInput(restaurantData);
     this.assertImageUrlsAllowed(restaurantFields);
-    assertCurrencySupported(configFields.currency, configFields.supportedCurrencies);
+    assertCurrencySupported(
+      configFields.currency,
+      configFields.supportedCurrencies,
+    );
 
     const uuid = uuidv4();
     const slug = restaurantFields.slug
       ? await this.assertSlugAvailable(restaurantFields.slug)
-      : await buildUniqueSlug(restaurantFields.name, uuid, (slug) => this.isSlugTaken(slug));
+      : await buildUniqueSlug(restaurantFields.name, uuid, (slug) =>
+          this.isSlugTaken(slug),
+        );
 
     await runInTransaction(this.dataSource, async (manager) => {
-      const restaurant = await manager.save(manager.create(Restaurant, { ...restaurantFields, uuid, slug }));
+      const restaurant = await manager.save(
+        manager.create(Restaurant, { ...restaurantFields, uuid, slug }),
+      );
       // Every restaurant is born with its config: both are saved or neither.
       await manager.save(
-        manager.create(RestaurantConfig, { ...configFields, uuid: uuidv4(), restaurantId: restaurant.id }),
+        manager.create(RestaurantConfig, {
+          ...configFields,
+          uuid: uuidv4(),
+          restaurantId: restaurant.id,
+        }),
       );
       await this.usersService.createOwner(owner, restaurant, manager);
     });
@@ -114,14 +144,25 @@ export class RestaurantService {
    * transaction, its restaurant: a restaurant has exactly one owner, so it is
    * inactive exactly while that owner is. Returns the owner's uuid.
    */
-  async setOwnerActive(ownerUuid: string, isActive: boolean): Promise<SuccessReponse> {
+  async setOwnerActive(
+    ownerUuid: string,
+    isActive: boolean,
+  ): Promise<SuccessReponse> {
     await runInTransaction(this.dataSource, async (manager) => {
-      const owner = await this.usersService.setOwnerActive(ownerUuid, isActive, manager);
+      const owner = await this.usersService.setOwnerActive(
+        ownerUuid,
+        isActive,
+        manager,
+      );
       if (owner.restaurantId === null) return;
       await manager.update(
         Restaurant,
         { id: owner.restaurantId },
-        { status: isActive ? RestaurantStatus.ACTIVE : RestaurantStatus.INACTIVE },
+        {
+          status: isActive
+            ? RestaurantStatus.ACTIVE
+            : RestaurantStatus.INACTIVE,
+        },
       );
     });
 
@@ -157,7 +198,9 @@ export class RestaurantService {
     }
     if (state) {
       query.andWhere(
-        state === RestaurantState.ACTIVE ? ACTIVE_CONDITION : `NOT (${ACTIVE_CONDITION})`,
+        state === RestaurantState.ACTIVE
+          ? ACTIVE_CONDITION
+          : `NOT (${ACTIVE_CONDITION})`,
         { active: RestaurantStatus.ACTIVE },
       );
     }
@@ -212,7 +255,7 @@ export class RestaurantService {
       )
       .innerJoin('restaurant.config', 'config')
       .leftJoin('restaurant.categories', 'category', 'category.isActive = true')
-      .leftJoin('category.dishes', 'dish')
+      .leftJoin('category.dishes', 'dish', 'dish.isAvailable = true')
       .where(ACTIVE_CONDITION, { active: RestaurantStatus.ACTIVE })
       .groupBy('restaurant.id')
       .orderBy('restaurant.id', 'ASC')
@@ -226,7 +269,10 @@ export class RestaurantService {
    * with its owner deactivated): the menu tells that case apart.
    */
   findLiveBySlug(slug: string): Promise<Restaurant | null> {
-    return this.restaurantRepo.findOne({ where: { slug }, relations: { config: true } });
+    return this.restaurantRepo.findOne({
+      where: { slug },
+      relations: { config: true },
+    });
   }
 
   /**
@@ -234,7 +280,8 @@ export class RestaurantService {
    * COUNT query; soft-deleted dishes are excluded by the query builder).
    */
   async getArQuota(restaurantId: number): Promise<ArQuota> {
-    const config = await this.restaurantConfigsService.findByRestaurantId(restaurantId);
+    const config =
+      await this.restaurantConfigsService.findByRestaurantId(restaurantId);
 
     const used = await this.dishRepo
       .createQueryBuilder('dish')
@@ -258,7 +305,10 @@ export class RestaurantService {
   // `wifi` only comes from the owner's input (UpdateMyRestaurantInput); omitted, it stays as it is.
   async update(
     uuid: string,
-    { wifi, ...args }: UpdateRestaurantInput & Pick<UpdateMyRestaurantInput, 'wifi'>,
+    {
+      wifi,
+      ...args
+    }: UpdateRestaurantInput & Pick<UpdateMyRestaurantInput, 'wifi'>,
   ): Promise<SuccessReponse> {
     assertNoNullFields(args, REQUIRED_FIELDS);
     const { restaurantFields, configFields } = splitRestaurantInput(args);
@@ -278,8 +328,12 @@ export class RestaurantService {
 
     const wifiColumns = wifi === undefined ? {} : toWifiColumns(wifi);
     await runInTransaction(this.dataSource, async (manager) => {
-      await manager.save(manager.merge(Restaurant, restaurant, restaurantFields, { slug }));
-      await manager.save(manager.merge(RestaurantConfig, config, configFields, wifiColumns));
+      await manager.save(
+        manager.merge(Restaurant, restaurant, restaurantFields, { slug }),
+      );
+      await manager.save(
+        manager.merge(RestaurantConfig, config, configFields, wifiColumns),
+      );
     });
 
     return { status: RESPONSE_STATUS.OK, uuid };

@@ -23,13 +23,18 @@ export class MenuResolver {
   // What the QR opens (/menu/{slug}): no session, read only.
   @Public()
   @Query(() => PublicMenu)
-  publicMenu(@Args('slug', { type: () => String }) slug: string): Promise<PublicMenu> {
+  publicMenu(
+    @Args('slug', { type: () => String }) slug: string,
+  ): Promise<PublicMenu> {
     return this.menuService.findBySlug(slug);
   }
 
   // The owner's template preview: the token (createMenuPreviewToken) stands in for the active check.
   @Public()
-  @Query(() => PublicMenu, { description: 'Menu of the restaurant the token was issued for, with the given template' })
+  @Query(() => PublicMenu, {
+    description:
+      'Menu of the restaurant the token was issued for, with the given template',
+  })
   menuPreview(
     @Args('token', { type: () => String }) token: string,
     @Args('template', { type: () => MenuTemplate }) template: MenuTemplate,
@@ -47,7 +52,9 @@ export class MenuResolver {
   // The menus search engines may list (the web app's sitemap.xml): no session, cached, tighter rate limit.
   @Public()
   @Throttle({ [THROTTLE_LIMITS.GLOBAL.name]: PUBLIC_MENU_INDEX.THROTTLE })
-  @Query(() => [PublicMenuRef], { description: `Menus being served, oldest first, at most ${PUBLIC_MENU_INDEX.MAX_REFS}` })
+  @Query(() => [PublicMenuRef], {
+    description: `Menus being served, oldest first, at most ${PUBLIC_MENU_INDEX.MAX_REFS}`,
+  })
   publicMenuSlugs(): Promise<PublicMenuRef[]> {
     return this.menuService.listMenuRefs();
   }

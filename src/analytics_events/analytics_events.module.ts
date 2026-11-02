@@ -7,7 +7,11 @@ import { AnalyticsEventsService } from './services/analytics_events.service.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([AnalyticsEvent])],
-  providers: [AnalyticsEventsRepository, AnalyticsEventsService, DishViewedListener],
+  providers: [
+    AnalyticsEventsRepository,
+    AnalyticsEventsService,
+    DishViewedListener,
+  ],
   exports: [AnalyticsEventsRepository, AnalyticsEventsService],
 })
 export class AnalyticsEventsModule {}

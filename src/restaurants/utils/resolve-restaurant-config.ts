@@ -7,4 +7,6 @@ export const resolveRestaurantConfig = (
   restaurant: Restaurant,
   configsService: RestaurantConfigsService,
 ): Promise<RestaurantConfig> =>
-  restaurant.config ? Promise.resolve(restaurant.config) : configsService.findByRestaurantId(restaurant.id);
+  restaurant.config
+    ? Promise.resolve(restaurant.config)
+    : configsService.findByRestaurantId(restaurant.id);

@@ -11,7 +11,18 @@ import { MenuService } from './services/menu.service.js';
 
 // Public menu: composes restaurants, categories and dishes, read only.
 @Module({
-  imports: [JwtModule.register({}), RestaurantsModule, CategoriesModule, DishesModule, AnalyticsEventsModule],
-  providers: [MenuService, MenuPreviewTokenService, MenuResolver, DishViewResolver],
+  imports: [
+    JwtModule.register({}),
+    RestaurantsModule,
+    CategoriesModule,
+    DishesModule,
+    AnalyticsEventsModule,
+  ],
+  providers: [
+    MenuService,
+    MenuPreviewTokenService,
+    MenuResolver,
+    DishViewResolver,
+  ],
 })
 export class MenuModule {}

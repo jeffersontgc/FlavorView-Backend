@@ -18,7 +18,10 @@ export class RestaurantConfigsService {
     return config;
   }
 
-  async updateMenuTemplate(restaurantId: number, template: MenuTemplate): Promise<RestaurantConfig> {
+  async updateMenuTemplate(
+    restaurantId: number,
+    template: MenuTemplate,
+  ): Promise<RestaurantConfig> {
     const config = await this.findByRestaurantId(restaurantId);
     config.menuTemplate = template;
     return this.configRepo.save(config);

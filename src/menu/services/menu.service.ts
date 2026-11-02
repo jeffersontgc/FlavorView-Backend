@@ -39,7 +39,10 @@ const isServing = (restaurant: Restaurant): boolean =>
 export class MenuService {
   // The menu index is the same for every caller (crawlers through the web app's sitemap): one query per TTL.
   // The promise is kept, so concurrent callers share one query; a failed one is not kept.
-  private menuIndex: { refs: Promise<PublicMenuRef[]>; expiresAt: number } | null = null;
+  private menuIndex: {
+    refs: Promise<PublicMenuRef[]>;
+    expiresAt: number;
+  } | null = null;
 
   constructor(
     private readonly restaurantService: RestaurantService,
@@ -72,25 +75,49 @@ export class MenuService {
    * The menu of the restaurant the token was issued for, rendered with the requested
    * template, even when the restaurant is not being served yet (the owner's preview).
    */
-  async findPreview(token: string, template: MenuTemplate): Promise<PublicMenu> {
+  async findPreview(
+    token: string,
+    template: MenuTemplate,
+  ): Promise<PublicMenu> {
     const restaurantUuid = this.menuPreviewTokenService.verify(token);
     const restaurant = await this.restaurantService.findByUuid(restaurantUuid);
     return this.composeMenu(restaurant, template);
   }
 
   // Active categories with their available dishes; the featured dish only matters to the impacto template.
-  private async composeMenu(restaurant: Restaurant, template: MenuTemplate): Promise<PublicMenu> {
-    const categories = await this.categoriesService.findActiveByRestaurant(restaurant.id);
-    const dishes = await this.dishesService.findForMenu(categories.map((category) => category.id));
+  private async composeMenu(
+    restaurant: Restaurant,
+    template: MenuTemplate,
+  ): Promise<PublicMenu> {
+    const categories = await this.categoriesService.findActiveByRestaurant(
+      restaurant.id,
+    );
+    const dishes = await this.dishesService.findForMenu(
+      categories.map((category) => category.id),
+    );
     const featuredDishUuid =
-      template === MenuTemplate.IMPACTO ? await this.findFeaturedDishUuid(restaurant.id, dishes) : null;
-    return toPublicMenu(restaurant, categories, dishes, template, featuredDishUuid);
+      template === MenuTemplate.IMPACTO
+        ? await this.findFeaturedDishUuid(restaurant.id, dishes)
+        : null;
+    return toPublicMenu(
+      restaurant,
+      categories,
+      dishes,
+      template,
+      featuredDishUuid,
+    );
   }
 
-  private async findFeaturedDishUuid(restaurantId: number, visibleDishes: Dish[]): Promise<string | null> {
+  private async findFeaturedDishUuid(
+    restaurantId: number,
+    visibleDishes: Dish[],
+  ): Promise<string | null> {
     if (visibleDishes.length === 0) return null;
     const since = new Date(Date.now() - FEATURED_DISH_WINDOW_DAYS * MS_PER_DAY);
-    const views = await this.analyticsEventsRepository.countDishViewsSince(restaurantId, since);
+    const views = await this.analyticsEventsRepository.countDishViewsSince(
+      restaurantId,
+      since,
+    );
     return pickFeaturedDish(visibleDishes, views);
   }
 
@@ -98,18 +125,27 @@ export class MenuService {
    * The dish a diner opened, only when the menu of the slug is being served and
    * shows it; null otherwise (the caller answers the same either way).
    */
-  async findVisibleDish(slug: string, dishUuid: string): Promise<VisibleDish | null> {
+  async findVisibleDish(
+    slug: string,
+    dishUuid: string,
+  ): Promise<VisibleDish | null> {
     const restaurant = await this.restaurantService.findLiveBySlug(slug);
     if (!restaurant || !isServing(restaurant)) return null;
-    const dish = await this.dishesService.findVisibleByUuid(restaurant.id, dishUuid);
+    const dish = await this.dishesService.findVisibleByUuid(
+      restaurant.id,
+      dishUuid,
+    );
     return dish ? { restaurantId: restaurant.id, dishId: dish.id } : null;
   }
 
   /** Every menu that is being served, for search engines (sitemap). */
   listMenuRefs(): Promise<PublicMenuRef[]> {
     const now = Date.now();
-    if (this.menuIndex && this.menuIndex.expiresAt > now) return this.menuIndex.refs;
-    const refs = this.restaurantService.findServingMenuRefs(PUBLIC_MENU_INDEX.MAX_REFS);
+    if (this.menuIndex && this.menuIndex.expiresAt > now)
+      return this.menuIndex.refs;
+    const refs = this.restaurantService.findServingMenuRefs(
+      PUBLIC_MENU_INDEX.MAX_REFS,
+    );
     const entry = { refs, expiresAt: now + PUBLIC_MENU_INDEX.CACHE_TTL_MS };
     this.menuIndex = entry;
     // Only evicts the failed entry: the caller still gets the rejection through `refs`

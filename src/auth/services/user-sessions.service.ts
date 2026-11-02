@@ -5,7 +5,12 @@ import { UserSession } from '../user_sessions.entity.js';
 
 export type NewUserSession = Pick<
   UserSession,
-  'uuid' | 'userId' | 'refreshTokenHash' | 'expiresAt' | 'ipAddress' | 'userAgent'
+  | 'uuid'
+  | 'userId'
+  | 'refreshTokenHash'
+  | 'expiresAt'
+  | 'ipAddress'
+  | 'userAgent'
 >;
 
 @Injectable()

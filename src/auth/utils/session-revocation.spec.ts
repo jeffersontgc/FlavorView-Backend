@@ -21,9 +21,15 @@ describe('session-revocation', () => {
 
   it('only accepts sessions that are neither revoked nor expired', () => {
     const later = new Date(NOW.getTime() + 1_000);
-    expect(isSessionUsable({ revokedAt: null, expiresAt: later }, NOW)).toBe(true);
-    expect(isSessionUsable({ revokedAt: NOW, expiresAt: later }, NOW)).toBe(false);
-    expect(isSessionUsable({ revokedAt: null, expiresAt: NOW }, NOW)).toBe(false);
+    expect(isSessionUsable({ revokedAt: null, expiresAt: later }, NOW)).toBe(
+      true,
+    );
+    expect(isSessionUsable({ revokedAt: NOW, expiresAt: later }, NOW)).toBe(
+      false,
+    );
+    expect(isSessionUsable({ revokedAt: null, expiresAt: NOW }, NOW)).toBe(
+      false,
+    );
   });
 
   it('rejects tokens issued before the last password change', () => {
@@ -35,7 +41,7 @@ describe('session-revocation', () => {
   });
 
   describe('getAccountBlockReason', () => {
-    const activeRestaurant = { isActive: true, deletedAt: null };
+    const activeRestaurant = { deletedAt: null, config: { isActive: true } };
     const owner = {
       isActive: true,
       deletedAt: null,
@@ -47,26 +53,51 @@ describe('session-revocation', () => {
     it('lets active owners with an active restaurant and root users in', () => {
       expect(getAccountBlockReason(owner)).toBeNull();
       expect(
-        getAccountBlockReason({ ...owner, role: { value: Role.ROOT }, restaurantId: null, restaurant: null }),
+        getAccountBlockReason({
+          ...owner,
+          role: { value: Role.ROOT },
+          restaurantId: null,
+          restaurant: null,
+        }),
       ).toBeNull();
     });
 
     it('blocks deactivated, deleted or role-less users', () => {
-      expect(getAccountBlockReason({ ...owner, isActive: false })).toBe(AUTH_MESSAGES.ACCOUNT_INACTIVE);
-      expect(getAccountBlockReason({ ...owner, deletedAt: NOW })).toBe(AUTH_MESSAGES.ACCOUNT_INACTIVE);
-      expect(getAccountBlockReason({ ...owner, role: null })).toBe(AUTH_MESSAGES.ACCOUNT_INACTIVE);
+      expect(getAccountBlockReason({ ...owner, isActive: false })).toBe(
+        AUTH_MESSAGES.ACCOUNT_INACTIVE,
+      );
+      expect(getAccountBlockReason({ ...owner, deletedAt: NOW })).toBe(
+        AUTH_MESSAGES.ACCOUNT_INACTIVE,
+      );
+      expect(getAccountBlockReason({ ...owner, role: null })).toBe(
+        AUTH_MESSAGES.ACCOUNT_INACTIVE,
+      );
       expect(getAccountBlockReason(null)).toBe(AUTH_MESSAGES.ACCOUNT_INACTIVE);
     });
 
     it('blocks owners without an active restaurant', () => {
       const restaurantInactive = AUTH_MESSAGES.RESTAURANT_INACTIVE;
-      expect(getAccountBlockReason({ ...owner, restaurantId: null })).toBe(restaurantInactive);
-      expect(getAccountBlockReason({ ...owner, restaurant: null })).toBe(restaurantInactive);
+      expect(getAccountBlockReason({ ...owner, restaurantId: null })).toBe(
+        restaurantInactive,
+      );
+      expect(getAccountBlockReason({ ...owner, restaurant: null })).toBe(
+        restaurantInactive,
+      );
       expect(
-        getAccountBlockReason({ ...owner, restaurant: { ...activeRestaurant, isActive: false } }),
+        getAccountBlockReason({
+          ...owner,
+          restaurant: { ...activeRestaurant, config: { isActive: false } },
+        }),
+      ).toBe(restaurantInactive);
+      // A restaurant loaded without its config cannot be proven active.
+      expect(
+        getAccountBlockReason({ ...owner, restaurant: { deletedAt: null } }),
       ).toBe(restaurantInactive);
       expect(
-        getAccountBlockReason({ ...owner, restaurant: { ...activeRestaurant, deletedAt: NOW } }),
+        getAccountBlockReason({
+          ...owner,
+          restaurant: { ...activeRestaurant, deletedAt: NOW },
+        }),
       ).toBe(restaurantInactive);
     });
   });

@@ -43,9 +43,13 @@ export class CreateRestaurantConfigs1793425216000 implements MigrationInterface 
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE "restaurant_configs" DROP CONSTRAINT "FK_restaurant_configs_restaurant_id"`);
+    await queryRunner.query(
+      `ALTER TABLE "restaurant_configs" DROP CONSTRAINT "FK_restaurant_configs_restaurant_id"`,
+    );
     await queryRunner.query(`DROP TABLE "restaurant_configs"`);
     await queryRunner.query(`DROP TYPE "public"."menu_template_enum"`);
-    await queryRunner.query(`DROP TYPE "public"."restaurant_configs_wifi_security_enum"`);
+    await queryRunner.query(
+      `DROP TYPE "public"."restaurant_configs_wifi_security_enum"`,
+    );
   }
 }

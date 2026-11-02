@@ -115,7 +115,10 @@ export const envValidationSchema = Joi.object({
   // A different secret: a refresh token must never pass as an access token.
   REFRESH_TOKEN_SECRET: jwtSecret.invalid(Joi.ref('ACCESS_TOKEN_SECRET')),
   // Signs the owner's menu-preview links: a different secret, so those tokens never pass as sessions.
-  MENU_PREVIEW_TOKEN_SECRET: jwtSecret.invalid(Joi.ref('ACCESS_TOKEN_SECRET'), Joi.ref('REFRESH_TOKEN_SECRET')),
+  MENU_PREVIEW_TOKEN_SECRET: jwtSecret.invalid(
+    Joi.ref('ACCESS_TOKEN_SECRET'),
+    Joi.ref('REFRESH_TOKEN_SECRET'),
+  ),
   ACCESS_TOKEN_EXPIRATION: duration.default(DEFAULT_ACCESS_TOKEN_EXPIRATION),
   REFRESH_TOKEN_EXPIRATION: duration.default(DEFAULT_REFRESH_TOKEN_EXPIRATION),
   CORS_ORIGINS: Joi.string().optional().allow(''),

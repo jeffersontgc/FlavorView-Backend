@@ -11,6 +11,8 @@ export class AddAnalyticsEventsIndex1793425218000 implements MigrationInterface 
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP INDEX "public"."IDX_analytics_events_restaurant_type_created"`);
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_analytics_events_restaurant_type_created"`,
+    );
   }
 }

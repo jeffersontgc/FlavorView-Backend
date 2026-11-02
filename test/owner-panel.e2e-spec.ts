@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { Category } from '../src/categories/categories.entity.js';
 import { Dish } from '../src/dishes/entity/dishes.entity.js';
+import { RestaurantConfig } from '../src/restaurant-configs/restaurant-configs.entity.js';
 import { Restaurant } from '../src/restaurants/restaurants.entity.js';
 import {
   DISH_SCAN_LIMITS,
@@ -29,7 +30,7 @@ import { E2E_FILES_BASE_URL } from './support/e2e-env.js';
 const UPDATE_MY_RESTAURANT =
   'mutation($args: UpdateMyRestaurantInput!) { updateMyRestaurant(args: $args) { status } }';
 const MY_RESTAURANT =
-  '{ myRestaurant { brandColor arDishesActive arDishesLimit } }';
+  '{ myRestaurant { config { brandColor arDishesActive arDishesLimit } } }';
 const UPDATE_RESTAURANT =
   'mutation($uuid: String!, $args: UpdateRestaurantInput!) { updateRestaurant(uuid: $uuid, args: $args) { status } }';
 const MY_AR_QUOTA = '{ myArQuota { active limit used remaining } }';
@@ -105,7 +106,7 @@ describe('Owner panel API (e2e)', () => {
 
       expect(result.errors).toBeUndefined();
       expect(
-        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant
+        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant.config
           .brandColor,
       ).toBe(brandColor);
     });
@@ -121,7 +122,7 @@ describe('Owner panel API (e2e)', () => {
 
         expect(errorCodeOf(result)).toBe('BAD_REQUEST');
         expect(
-          (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant
+          (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant.config
             .brandColor,
         ).toBe('#000000');
       },
@@ -135,7 +136,7 @@ describe('Owner panel API (e2e)', () => {
       });
 
       expect(
-        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant
+        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant.config
           .brandColor,
       ).toBeNull();
     });
@@ -206,7 +207,7 @@ describe('Owner panel API (e2e)', () => {
 
       expect(result.errors).toBeDefined();
       expect(
-        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant,
+        (await gql(app, owner.token, MY_RESTAURANT)).data?.myRestaurant.config,
       ).toMatchObject({
         arDishesActive: false,
         arDishesLimit: 0,
@@ -230,8 +231,11 @@ describe('Owner panel API (e2e)', () => {
       });
 
       await dataSource
-        .getRepository(Restaurant)
-        .update({ id: owner.restaurant.id }, { arDishesActive: true });
+        .getRepository(RestaurantConfig)
+        .update(
+          { restaurantId: owner.restaurant.id },
+          { arDishesActive: true },
+        );
 
       expect(await menuDish()).toEqual({
         uuid: dish.uuid,

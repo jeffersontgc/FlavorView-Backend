@@ -2,7 +2,10 @@ import type { Category } from '../../categories/categories.entity.js';
 import type { DishOptionItem } from '../../dishes/entity/dish_option_items.entity.js';
 import type { DishOption } from '../../dishes/entity/dish_options.entity.js';
 import type { Dish } from '../../dishes/entity/dishes.entity.js';
-import { orderMainFirst, readDishPhotos } from '../../dishes/utils/dish-photos.js';
+import {
+  orderMainFirst,
+  readDishPhotos,
+} from '../../dishes/utils/dish-photos.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
 import type { MenuTemplate } from '../../utils/enums/menu-template.js';
 import type {
@@ -15,7 +18,9 @@ import type {
 
 // Every mapper copies field by field: nothing reaches the diner unless listed.
 
-const toPublicMenuDishOptionItem = (item: DishOptionItem): PublicMenuDishOptionItem => ({
+const toPublicMenuDishOptionItem = (
+  item: DishOptionItem,
+): PublicMenuDishOptionItem => ({
   uuid: item.uuid,
   name: item.name,
   additionalPrice: item.additionalPrice,
@@ -61,14 +66,21 @@ const toPublicMenuCategory = (
 const groupByCategoryId = (dishes: Dish[]): Map<number, Dish[]> => {
   const dishesByCategory = new Map<number, Dish[]>();
   for (const dish of dishes) {
-    dishesByCategory.set(dish.categoryId, [...(dishesByCategory.get(dish.categoryId) ?? []), dish]);
+    dishesByCategory.set(dish.categoryId, [
+      ...(dishesByCategory.get(dish.categoryId) ?? []),
+      dish,
+    ]);
   }
   return dishesByCategory;
 };
 
 // Latest change among the restaurant, its active categories and their live dishes: the same date the menu index
 // (RestaurantService.findServingMenuRefs) computes in SQL.
-const getLatestChange = (restaurant: Restaurant, categories: Category[], dishes: Dish[]): Date =>
+const getLatestChange = (
+  restaurant: Restaurant,
+  categories: Category[],
+  dishes: Dish[],
+): Date =>
   new Date(
     Math.max(
       restaurant.updatedAt.getTime(),
@@ -102,7 +114,11 @@ export const toPublicMenu = (
     menuTemplate,
     featuredDishUuid,
     categories: categories.map((category) =>
-      toPublicMenuCategory(category, dishesByCategory.get(category.id) ?? [], restaurant.config.arDishesActive),
+      toPublicMenuCategory(
+        category,
+        dishesByCategory.get(category.id) ?? [],
+        restaurant.config.arDishesActive,
+      ),
     ),
     updatedAt: getLatestChange(restaurant, categories, dishes),
   };

@@ -13,7 +13,11 @@ import type { PaginationInput } from '../../common/dto/pagination.input.js';
 import type { Restaurant } from '../../restaurants/restaurants.entity.js';
 import { RolesService } from '../../roles/services/roles.service.js';
 import { PASSWORD_HASH_ROUNDS, USER_MESSAGES } from '../../utils/constants.js';
-import { formatResponse, getSkip, sanitizeSearchTerm } from '../../utils/pagination.js';
+import {
+  formatResponse,
+  getSkip,
+  sanitizeSearchTerm,
+} from '../../utils/pagination.js';
 import { Role } from '../../utils/roles.js';
 import type { CreateOwnerInput } from '../dto/create-owner.input.js';
 import type { OwnersFilterInput } from '../dto/owners-filter.input.js';
@@ -125,7 +129,10 @@ export class UsersService {
    * Soft-deletes the owner of a restaurant on the caller's transaction (its
    * email becomes free). No-op when the restaurant has no owner.
    */
-  async softDeleteOwnerOfRestaurant(restaurantId: number, manager: EntityManager): Promise<void> {
+  async softDeleteOwnerOfRestaurant(
+    restaurantId: number,
+    manager: EntityManager,
+  ): Promise<void> {
     await manager.getRepository(User).softDelete({ restaurantId });
   }
 
@@ -141,7 +148,10 @@ export class UsersService {
     manager: EntityManager = this.userRepository.manager,
   ): Promise<User> {
     const userRepository = manager.getRepository(User);
-    const user = await userRepository.findOne({ where: { uuid }, relations: { role: true } });
+    const user = await userRepository.findOne({
+      where: { uuid },
+      relations: { role: true },
+    });
     if (!user) throw new NotFoundException(USER_MESSAGES.NOT_FOUND);
     if (user.role?.value !== Role.OWNER) {
       throw new BadRequestException(USER_MESSAGES.ONLY_OWNERS);

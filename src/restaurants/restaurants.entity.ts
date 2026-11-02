@@ -40,7 +40,12 @@ export class Restaurant {
   @Field(() => String)
   slug: string;
 
-  @Column({ name: 'logo_url', type: 'varchar', length: COLUMN_LENGTH.URL, nullable: true })
+  @Column({
+    name: 'logo_url',
+    type: 'varchar',
+    length: COLUMN_LENGTH.URL,
+    nullable: true,
+  })
   @Field(() => String, { nullable: true })
   logoUrl: string | null;
 

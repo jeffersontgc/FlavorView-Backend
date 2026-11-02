@@ -2,7 +2,11 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { jwtConfig } from '../../config/jwt.config.js';
-import { AUTH_TOKENS, MENU_MESSAGES, MENU_PREVIEW_TOKEN } from '../../utils/constants.js';
+import {
+  AUTH_TOKENS,
+  MENU_MESSAGES,
+  MENU_PREVIEW_TOKEN,
+} from '../../utils/constants.js';
 
 const TOKEN_OPTIONS = {
   algorithm: AUTH_TOKENS.ALGORITHM,

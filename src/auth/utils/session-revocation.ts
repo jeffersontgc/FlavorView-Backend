@@ -13,13 +13,17 @@ export const hashRefreshToken = (refreshToken: string): string =>
 export const isSameTokenHash = (left: string, right: string): boolean => {
   const leftBuffer = Buffer.from(left, 'hex');
   const rightBuffer = Buffer.from(right, 'hex');
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+  return (
+    leftBuffer.length === rightBuffer.length &&
+    timingSafeEqual(leftBuffer, rightBuffer)
+  );
 };
 
 export const isSessionUsable = (
   session: Pick<UserSession, 'revokedAt' | 'expiresAt'>,
   now: Date,
-): boolean => session.revokedAt === null && session.expiresAt.getTime() > now.getTime();
+): boolean =>
+  session.revokedAt === null && session.expiresAt.getTime() > now.getTime();
 
 /**
  * True when a token was issued before the password last changed. `iat` has
@@ -38,7 +42,10 @@ export const isIssuedBeforePasswordChange = (
 
 type AccountState = Pick<User, 'isActive' | 'deletedAt' | 'restaurantId'> & {
   role?: { value: Role } | null;
-  restaurant?: { deletedAt: Date | null; config?: { isActive: boolean } | null } | null;
+  restaurant?: {
+    deletedAt: Date | null;
+    config?: { isActive: boolean } | null;
+  } | null;
 };
 
 /**
@@ -47,13 +54,20 @@ type AccountState = Pick<User, 'isActive' | 'deletedAt' | 'restaurantId'> & {
  * disabled (the root console turns restaurants off). The role, restaurant and
  * restaurant config relations must be loaded.
  */
-export const getAccountBlockReason = (user: AccountState | null | undefined): string | null => {
+export const getAccountBlockReason = (
+  user: AccountState | null | undefined,
+): string | null => {
   if (!user || !user.isActive || user.deletedAt !== null || !user.role) {
     return AUTH_MESSAGES.ACCOUNT_INACTIVE;
   }
   if (user.role.value !== Role.OWNER) return null;
   const { restaurant } = user;
-  if (user.restaurantId === null || !restaurant || !restaurant.config?.isActive || restaurant.deletedAt !== null) {
+  if (
+    user.restaurantId === null ||
+    !restaurant ||
+    !restaurant.config?.isActive ||
+    restaurant.deletedAt !== null
+  ) {
     return AUTH_MESSAGES.RESTAURANT_INACTIVE;
   }
   return null;

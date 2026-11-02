@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import { DishScanCleanup } from '../../dish-scans/dish-scan-cleanup.service.js';
@@ -51,7 +56,11 @@ const DISH_ORDER = { sortOrder: 'ASC', name: 'ASC', id: 'ASC' } as const;
 
 // A dish with its options and their items, each list in menu order.
 const DETAIL_ORDER = {
-  options: { sortOrder: 'ASC', id: 'ASC', items: { sortOrder: 'ASC', id: 'ASC' } },
+  options: {
+    sortOrder: 'ASC',
+    id: 'ASC',
+    items: { sortOrder: 'ASC', id: 'ASC' },
+  },
 } as const;
 
 /**
@@ -74,8 +83,11 @@ export class DishesService {
   ) {}
 
   // A model URL is https, or one of our own stored files (http on localhost in development)
-  private assertModelUrlsAllowed(urls: readonly (string | null | undefined)[]): void {
-    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+  private assertModelUrlsAllowed(
+    urls: readonly (string | null | undefined)[],
+  ): void {
+    const isAllowed = (url: string) =>
+      url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
     if (urls.some((url) => url && !isAllowed(url))) {
       throw new BadRequestException(DISH_MESSAGES.MODEL_URL_NOT_ALLOWED);
     }
@@ -85,9 +97,13 @@ export class DishesService {
    * The gallery after this change (see resolveDishPhotos for the rules). Only
    * the photos not stored yet must be https or our own stored files.
    */
-  private resolvePhotos(current: DishPhotos, args: Pick<CreateDishInput, 'imageUrl' | 'imageUrls'>): DishPhotos {
+  private resolvePhotos(
+    current: DishPhotos,
+    args: Pick<CreateDishInput, 'imageUrl' | 'imageUrls'>,
+  ): DishPhotos {
     const photos = resolveDishPhotos(current, args);
-    const isAllowed = (url: string) => url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
+    const isAllowed = (url: string) =>
+      url.startsWith(HTTPS_PREFIX) || this.storage.isPublicUrl(url);
     if (listNewPhotoUrls(current, photos).some((url) => !isAllowed(url))) {
       throw new BadRequestException(DISH_MESSAGES.PHOTO_URL_NOT_ALLOWED);
     }
@@ -98,16 +114,27 @@ export class DishesService {
    * Creates the dish in a category of the restaurant together with its
    * options and items, in one transaction: an invalid option leaves no dish.
    */
-  async create(restaurantId: number, args: CreateDishInput): Promise<SuccessReponse> {
+  async create(
+    restaurantId: number,
+    args: CreateDishInput,
+  ): Promise<SuccessReponse> {
     this.assertModelUrlsAllowed([args.modelGlbUrl, args.modelUsdzUrl]);
     const photos = this.resolvePhotos(EMPTY_DISH_PHOTOS, args);
-    const category = await this.categoriesService.findByUuid(restaurantId, args.categoryUuid);
+    const category = await this.categoriesService.findByUuid(
+      restaurantId,
+      args.categoryUuid,
+    );
     const uuid = uuidv4();
     const slug = args.slug
       ? await this.assertSlugAvailable(category.id, args.slug)
-      : await buildUniqueSlug(args.name, uuid, (candidate) => this.isSlugTaken(category.id, candidate));
+      : await buildUniqueSlug(args.name, uuid, (candidate) =>
+          this.isSlugTaken(category.id, candidate),
+        );
     const sortOrder =
-      args.sortOrder ?? nextSortOrder(await this.dishRepo.maximum('sortOrder', { categoryId: category.id }));
+      args.sortOrder ??
+      nextSortOrder(
+        await this.dishRepo.maximum('sortOrder', { categoryId: category.id }),
+      );
 
     await runInTransaction(this.dataSource, async (manager) => {
       const dish = await manager.save(
@@ -127,7 +154,12 @@ export class DishesService {
         }),
       );
       for (const [index, option] of (args.options ?? []).entries()) {
-        await this.optionsService.createForDish(dish.id, option, manager, index);
+        await this.optionsService.createForDish(
+          dish.id,
+          option,
+          manager,
+          index,
+        );
       }
     });
 
@@ -145,7 +177,12 @@ export class DishesService {
     { page, take }: PaginationInput,
   ): Promise<PaginatedDishes> {
     const [items, total] = await this.dishRepo.findAndCount({
-      where: { category: { restaurantId, ...(filter.categoryUuid && { uuid: filter.categoryUuid }) } },
+      where: {
+        category: {
+          restaurantId,
+          ...(filter.categoryUuid && { uuid: filter.categoryUuid }),
+        },
+      },
       relations: { category: true, options: true },
       order: DISH_ORDER,
       skip: getSkip(take, page),
@@ -181,7 +218,11 @@ export class DishesService {
    * `expectedUpdatedAt` (the version the form was rendered from), a dish
    * changed since then is refused instead of overwritten.
    */
-  async update(restaurantId: number, uuid: string, input: UpdateDishInput): Promise<SuccessReponse> {
+  async update(
+    restaurantId: number,
+    uuid: string,
+    input: UpdateDishInput,
+  ): Promise<SuccessReponse> {
     const { expectedUpdatedAt, ...args } = input;
     assertNoNullFields(args, REQUIRED_FIELDS);
     const dish = await this.findByUuid(restaurantId, uuid);
@@ -192,15 +233,25 @@ export class DishesService {
       args.modelUsdzUrl !== dish.modelUsdzUrl ? args.modelUsdzUrl : undefined,
     ]);
     const photos = this.resolvePhotos(readDishPhotos(dish), args);
-    const category = await this.resolveTargetCategory(restaurantId, dish, args.categoryUuid);
+    const category = await this.resolveTargetCategory(
+      restaurantId,
+      dish,
+      args.categoryUuid,
+    );
     const slug = args.slug ?? dish.slug;
     if (slug !== dish.slug || category.id !== dish.categoryId) {
       await this.assertSlugAvailable(category.id, slug, dish.id);
     }
 
     const hadModel = dish.modelGlbUrl !== null || dish.modelUsdzUrl !== null;
-    const merged = this.dishRepo.merge(dish, args, { ...photos, slug, categoryId: category.id, category });
-    const hasModel = merged.modelGlbUrl !== null || merged.modelUsdzUrl !== null;
+    const merged = this.dishRepo.merge(dish, args, {
+      ...photos,
+      slug,
+      categoryId: category.id,
+      category,
+    });
+    const hasModel =
+      merged.modelGlbUrl !== null || merged.modelUsdzUrl !== null;
 
     await runInTransaction(this.dataSource, async (manager) => {
       // Re-read under a row lock: a write that landed after findByUuid is caught too
@@ -214,13 +265,20 @@ export class DishesService {
         this.assertNotChangedSince(locked.updatedAt, expectedUpdatedAt);
       }
       await manager.save(merged);
-      if (hadModel && !hasModel) await this.releaseSlotOfRemovedModel(manager, merged);
+      if (hadModel && !hasModel)
+        await this.releaseSlotOfRemovedModel(manager, merged);
     });
     return { status: RESPONSE_STATUS.OK, uuid };
   }
 
-  private assertNotChangedSince(storedUpdatedAt: Date, expectedUpdatedAt: Date | undefined): void {
-    if (expectedUpdatedAt && storedUpdatedAt.getTime() > expectedUpdatedAt.getTime()) {
+  private assertNotChangedSince(
+    storedUpdatedAt: Date,
+    expectedUpdatedAt: Date | undefined,
+  ): void {
+    if (
+      expectedUpdatedAt &&
+      storedUpdatedAt.getTime() > expectedUpdatedAt.getTime()
+    ) {
       throw new ConflictException(DISH_MESSAGES.CHANGED_SINCE_READ);
     }
   }
@@ -230,15 +288,27 @@ export class DishesService {
    * 3D slot is freed. A scan still in flight keeps the slot: the dish is about
    * to get a model again.
    */
-  private async releaseSlotOfRemovedModel(manager: EntityManager, dish: Dish): Promise<void> {
-    await manager.update(DishScan, { dishId: dish.id, status: DishScanStatus.APPLIED }, { status: DishScanStatus.READY });
+  private async releaseSlotOfRemovedModel(
+    manager: EntityManager,
+    dish: Dish,
+  ): Promise<void> {
+    await manager.update(
+      DishScan,
+      { dishId: dish.id, status: DishScanStatus.APPLIED },
+      { status: DishScanStatus.READY },
+    );
     const hasScanInFlight = await manager.exists(DishScan, {
       where: {
         dishId: dish.id,
-        status: In([DishScanStatus.QUEUED, DishScanStatus.PROCESSING, DishScanStatus.OPTIMIZING]),
+        status: In([
+          DishScanStatus.QUEUED,
+          DishScanStatus.PROCESSING,
+          DishScanStatus.OPTIMIZING,
+        ]),
       },
     });
-    if (!hasScanInFlight) await manager.update(Dish, { id: dish.id }, { arSlotConsumedAt: null });
+    if (!hasScanInFlight)
+      await manager.update(Dish, { id: dish.id }, { arSlotConsumedAt: null });
   }
 
   /**
@@ -248,10 +318,15 @@ export class DishesService {
    */
   async remove(restaurantId: number, uuid: string): Promise<SuccessReponse> {
     const dish = await this.findByUuid(restaurantId, uuid);
-    const discardedScanUuids = await runInTransaction(this.dataSource, async (manager) => {
-      await manager.softDelete(Dish, { id: dish.id });
-      return this.dishScanCleanup.discardActiveScans(manager, { dishId: dish.id });
-    });
+    const discardedScanUuids = await runInTransaction(
+      this.dataSource,
+      async (manager) => {
+        await manager.softDelete(Dish, { id: dish.id });
+        return this.dishScanCleanup.discardActiveScans(manager, {
+          dishId: dish.id,
+        });
+      },
+    );
     await this.dishScanCleanup.deleteFilesOf(discardedScanUuids);
     return { status: RESPONSE_STATUS.OK, uuid };
   }
@@ -283,7 +358,9 @@ export class DishesService {
   }
 
   // Live dishes of live categories of the restaurant, in one COUNT query.
-  async countByRestaurant(restaurantId: number): Promise<{ total: number; available: number }> {
+  async countByRestaurant(
+    restaurantId: number,
+  ): Promise<{ total: number; available: number }> {
     const counts = await this.dishRepo
       .createQueryBuilder('dish')
       .innerJoin('dish.category', 'category')
@@ -292,7 +369,10 @@ export class DishesService {
       .where('category.restaurantId = :restaurantId', { restaurantId })
       .getRawOne<{ total: string; available: string }>();
 
-    return { total: Number(counts?.total ?? 0), available: Number(counts?.available ?? 0) };
+    return {
+      total: Number(counts?.total ?? 0),
+      available: Number(counts?.available ?? 0),
+    };
   }
 
   /**
@@ -315,7 +395,9 @@ export class DishesService {
         'withoutImage',
       )
       .where('category.restaurantId = :restaurantId', { restaurantId })
-      .getRawOne<Record<'total' | 'available' | 'withModel' | 'withoutImage', string>>();
+      .getRawOne<
+        Record<'total' | 'available' | 'withModel' | 'withoutImage', string>
+      >();
 
     return {
       total: Number(counts?.total ?? 0),
@@ -358,7 +440,11 @@ export class DishesService {
     return dish.category;
   }
 
-  private async assertSlugAvailable(categoryId: number, slug: string, exceptId?: number): Promise<string> {
+  private async assertSlugAvailable(
+    categoryId: number,
+    slug: string,
+    exceptId?: number,
+  ): Promise<string> {
     if (await this.isSlugTaken(categoryId, slug, exceptId)) {
       throw new ConflictException(DISH_MESSAGES.SLUG_TAKEN);
     }
@@ -366,9 +452,16 @@ export class DishesService {
   }
 
   // Slugs are unique per category (soft-deleted dishes do not count).
-  private isSlugTaken(categoryId: number, slug: string, exceptId?: number): Promise<boolean> {
+  private isSlugTaken(
+    categoryId: number,
+    slug: string,
+    exceptId?: number,
+  ): Promise<boolean> {
     return this.dishRepo.exists({
-      where: exceptId === undefined ? { categoryId, slug } : { categoryId, slug, id: Not(exceptId) },
+      where:
+        exceptId === undefined
+          ? { categoryId, slug }
+          : { categoryId, slug, id: Not(exceptId) },
     });
   }
 }

@@ -18,10 +18,17 @@ import { AnalyticsEventType } from '../utils/enums/analytics_events.js';
 // Append-only: events are never updated, hence no updated_at.
 @Entity({ name: 'analytics_events' })
 // Owner reports filter by restaurant and date range.
-@Index('IDX_analytics_events_restaurant_id_created_at', ['restaurantId', 'createdAt'])
+@Index('IDX_analytics_events_restaurant_id_created_at', [
+  'restaurantId',
+  'createdAt',
+])
 @Index('IDX_analytics_events_dish_id', ['dishId'])
 // Featured dishes count one event type over a recent window of a restaurant.
-@Index('IDX_analytics_events_restaurant_type_created', ['restaurantId', 'eventType', 'createdAt'])
+@Index('IDX_analytics_events_restaurant_type_created', [
+  'restaurantId',
+  'eventType',
+  'createdAt',
+])
 @ObjectType()
 export class AnalyticsEvent {
   @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_analytics_events' })
@@ -54,7 +61,11 @@ export class AnalyticsEvent {
   @Field(() => Dish, { nullable: true })
   dish?: Relation<Dish> | null;
 
-  @Column({ name: 'event_type', type: 'varchar', length: COLUMN_LENGTH.EVENT_TYPE })
+  @Column({
+    name: 'event_type',
+    type: 'varchar',
+    length: COLUMN_LENGTH.EVENT_TYPE,
+  })
   @Field(() => AnalyticsEventType)
   eventType: AnalyticsEventType;
 

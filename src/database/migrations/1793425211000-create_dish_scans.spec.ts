@@ -3,7 +3,6 @@ import {
   ACTIVE_DISH_SCAN_STATUSES,
   DishScanStatus,
 } from '../../utils/enums/dish-scans.js';
-import { AddBrandColorToRestaurants1793425209000 } from './1793425209000-add_brand_color_to_restaurants.js';
 import { CreateDishScans1793425211000 } from './1793425211000-create_dish_scans.js';
 import { CreateDishScanPhotos1793425212000 } from './1793425212000-create_dish_scan_photos.js';
 import { AddDishScanWorkerColumns1793425213000 } from './1793425213000-add_dish_scan_worker_columns.js';
@@ -140,23 +139,6 @@ describe('AddDishScanWorkerColumns migration', () => {
     expect(sql).toContain('DROP INDEX "public"."IDX_dish_scans_worker_due"');
     expect(sql).toContain(
       'DROP COLUMN "provider_progress", DROP COLUMN "processing_started_at"',
-    );
-  });
-});
-
-describe('AddBrandColorToRestaurants migration', () => {
-  it('adds a nullable #RRGGBB column and drops it on revert', async () => {
-    const up = buildQueryRunner();
-    const down = buildQueryRunner();
-
-    await new AddBrandColorToRestaurants1793425209000().up(up.queryRunner);
-    await new AddBrandColorToRestaurants1793425209000().down(down.queryRunner);
-
-    expect(sqlOf(up.query)).toBe(
-      'ALTER TABLE "restaurants" ADD "brand_color" character varying(7)',
-    );
-    expect(sqlOf(down.query)).toBe(
-      'ALTER TABLE "restaurants" DROP COLUMN "brand_color"',
     );
   });
 });

@@ -12,7 +12,10 @@ import { Role } from '../../utils/roles.js';
 import { UserSession } from '../user_sessions.entity.js';
 import { hashRefreshToken } from '../utils/session-revocation.js';
 import { AuthService } from './auth.service.js';
-import { type NewUserSession, UserSessionsService } from './user-sessions.service.js';
+import {
+  type NewUserSession,
+  UserSessionsService,
+} from './user-sessions.service.js';
 
 const PASSWORD = 'Correct-horse-9!';
 // Low bcrypt cost: the hash format is the same, the tests stay fast.
@@ -43,7 +46,7 @@ const buildUser = async (overrides: Partial<User> = {}): Promise<User> =>
     lastLoginAt: null,
     restaurantId: 10,
     role: { id: 2, value: Role.OWNER },
-    restaurant: { id: 10, isActive: true, deletedAt: null },
+    restaurant: { id: 10, deletedAt: null, config: { isActive: true } },
     ...overrides,
   });
 
@@ -69,12 +72,22 @@ const buildSessionsStore = () => {
         user: users.find((user) => user.id === session.userId),
       });
     }),
-    rotateRefreshToken: vi.fn(async (id: number, presentedHash: string, nextHash: string) => {
-      const session = sessions.find((item) => item.id === id);
-      if (!session || session.revokedAt || session.refreshTokenHash !== presentedHash) return false;
-      Object.assign(session, { refreshTokenHash: nextHash, updatedAt: new Date() });
-      return true;
-    }),
+    rotateRefreshToken: vi.fn(
+      async (id: number, presentedHash: string, nextHash: string) => {
+        const session = sessions.find((item) => item.id === id);
+        if (
+          !session ||
+          session.revokedAt ||
+          session.refreshTokenHash !== presentedHash
+        )
+          return false;
+        Object.assign(session, {
+          refreshTokenHash: nextHash,
+          updatedAt: new Date(),
+        });
+        return true;
+      },
+    ),
     revoke: vi.fn(async (id: number, revokedAt: Date) => {
       const session = sessions.find((item) => item.id === id);
       if (session && !session.revokedAt) session.revokedAt = revokedAt;
@@ -96,7 +109,8 @@ describe('AuthService', () => {
   const givenUsers = (...users: User[]) => {
     store.setUsers(users);
     usersService.findForSignIn.mockImplementation(
-      async (email: string) => users.find((user) => user.email === email) ?? null,
+      async (email: string) =>
+        users.find((user) => user.email === email) ?? null,
     );
   };
 
@@ -126,19 +140,32 @@ describe('AuthService', () => {
       const user = await buildUser();
       givenUsers(user);
 
-      const result = await authService.signIn({ email: user.email, password: PASSWORD }, CLIENT);
+      const result = await authService.signIn(
+        { email: user.email, password: PASSWORD },
+        CLIENT,
+      );
 
       expect(store.sessions).toHaveLength(1);
       const [session] = store.sessions;
-      expect(session).toMatchObject({ userId: user.id, ipAddress: CLIENT.ipAddress, revokedAt: null });
-      expect(session.refreshTokenHash).toBe(hashRefreshToken(result.refreshToken));
+      expect(session).toMatchObject({
+        userId: user.id,
+        ipAddress: CLIENT.ipAddress,
+        revokedAt: null,
+      });
+      expect(session.refreshTokenHash).toBe(
+        hashRefreshToken(result.refreshToken),
+      );
       const access = jwtService.verify<AccessTokenPayload>(result.accessToken, {
         secret: ACCESS_SECRET,
         algorithms: [AUTH_TOKENS.ALGORITHM],
         issuer: AUTH_TOKENS.ISSUER,
         audience: AUTH_TOKENS.AUDIENCE,
       });
-      expect(access).toMatchObject({ sub: user.uuid, sid: session.uuid, role: Role.OWNER });
+      expect(access).toMatchObject({
+        sub: user.uuid,
+        sid: session.uuid,
+        role: Role.OWNER,
+      });
       expect(result.user.lastLoginAt).toBeInstanceOf(Date);
     });
 
@@ -146,11 +173,21 @@ describe('AuthService', () => {
       givenUsers(await buildUser());
 
       await expect(
-        authService.signIn({ email: 'nobody@example.com', password: PASSWORD }, CLIENT),
-      ).rejects.toThrow(new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS));
+        authService.signIn(
+          { email: 'nobody@example.com', password: PASSWORD },
+          CLIENT,
+        ),
+      ).rejects.toThrow(
+        new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS),
+      );
       await expect(
-        authService.signIn({ email: 'owner@example.com', password: 'wrong' }, CLIENT),
-      ).rejects.toThrow(new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS));
+        authService.signIn(
+          { email: 'owner@example.com', password: 'wrong' },
+          CLIENT,
+        ),
+      ).rejects.toThrow(
+        new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS),
+      );
       expect(store.sessions).toHaveLength(0);
     });
 
@@ -165,13 +202,19 @@ describe('AuthService', () => {
 
     it('refuses an owner whose restaurant was disabled', async () => {
       const user = await buildUser({
-        restaurant: { id: 10, isActive: false, deletedAt: null } as User['restaurant'],
+        restaurant: {
+          id: 10,
+          deletedAt: null,
+          config: { isActive: false },
+        } as User['restaurant'],
       });
       givenUsers(user);
 
       await expect(
         authService.signIn({ email: user.email, password: PASSWORD }, CLIENT),
-      ).rejects.toThrow(new ForbiddenException(AUTH_MESSAGES.RESTAURANT_INACTIVE));
+      ).rejects.toThrow(
+        new ForbiddenException(AUTH_MESSAGES.RESTAURANT_INACTIVE),
+      );
     });
 
     it('lets a root user in without a restaurant', async () => {
@@ -193,7 +236,10 @@ describe('AuthService', () => {
       const user = await buildUser();
       givenUsers(user);
       // The returned `user` is the stored one: tests mutate it to change the account.
-      return authService.signIn({ email: user.email, password: PASSWORD }, CLIENT);
+      return authService.signIn(
+        { email: user.email, password: PASSWORD },
+        CLIENT,
+      );
     };
 
     it('rotates the refresh token: the new one works, the old one no longer does', async () => {
@@ -202,17 +248,27 @@ describe('AuthService', () => {
       const refreshed = await authService.refresh(refreshToken);
 
       expect(refreshed.refreshToken).not.toBe(refreshToken);
-      expect(store.sessions[0].refreshTokenHash).toBe(hashRefreshToken(refreshed.refreshToken));
-      await expect(authService.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
-      await expect(authService.refresh(refreshed.refreshToken)).resolves.toBeDefined();
+      expect(store.sessions[0].refreshTokenHash).toBe(
+        hashRefreshToken(refreshed.refreshToken),
+      );
+      await expect(authService.refresh(refreshToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(
+        authService.refresh(refreshed.refreshToken),
+      ).resolves.toBeDefined();
     });
 
     it('revokes the session when an old refresh token is replayed after the grace window', async () => {
       const { refreshToken } = await signInOwner();
       await authService.refresh(refreshToken);
-      store.sessions[0].updatedAt = new Date(Date.now() - AUTH_TOKENS.REUSE_GRACE_MS - 1);
+      store.sessions[0].updatedAt = new Date(
+        Date.now() - AUTH_TOKENS.REUSE_GRACE_MS - 1,
+      );
 
-      await expect(authService.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
+      await expect(authService.refresh(refreshToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
 
       expect(store.sessions[0].revokedAt).toBeInstanceOf(Date);
     });
@@ -229,47 +285,70 @@ describe('AuthService', () => {
     it('refuses an access token presented as a refresh token', async () => {
       const { accessToken } = await signInOwner();
 
-      await expect(authService.refresh(accessToken)).rejects.toThrow(UnauthorizedException);
+      await expect(authService.refresh(accessToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
 
     it('ends the session when the password changed after the token was issued', async () => {
       const { refreshToken, user } = await signInOwner();
       user.passwordChangedAt = new Date(Date.now() + ONE_HOUR_MS);
 
-      await expect(authService.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
+      await expect(authService.refresh(refreshToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
 
       expect(store.sessions[0].revokedAt).toBeInstanceOf(Date);
     });
 
     it('refuses a missing cookie', async () => {
-      await expect(authService.refresh(undefined)).rejects.toThrow(UnauthorizedException);
+      await expect(authService.refresh(undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 
   describe('validateAccessToken and signOut', () => {
-    const decode = (token: string) => jwtService.decode<AccessTokenPayload>(token);
+    const decode = (token: string) =>
+      jwtService.decode<AccessTokenPayload>(token);
 
     it('builds the identity from the database, not from the token claims', async () => {
       const user = await buildUser();
       givenUsers(user);
-      const { accessToken } = await authService.signIn({ email: user.email, password: PASSWORD }, CLIENT);
+      const { accessToken } = await authService.signIn(
+        { email: user.email, password: PASSWORD },
+        CLIENT,
+      );
       user.role = { id: 1, value: Role.ROOT } as User['role'];
       user.restaurantId = null;
 
-      const identity = await authService.validateAccessToken(decode(accessToken));
+      const identity = await authService.validateAccessToken(
+        decode(accessToken),
+      );
 
-      expect(identity).toMatchObject({ uuid: user.uuid, role: Role.ROOT, sessionId: 1 });
+      expect(identity).toMatchObject({
+        uuid: user.uuid,
+        role: Role.ROOT,
+        sessionId: 1,
+      });
     });
 
     it('stops accepting the access token once the session is signed out', async () => {
       const user = await buildUser();
       givenUsers(user);
-      const { accessToken } = await authService.signIn({ email: user.email, password: PASSWORD }, CLIENT);
-      const identity: AuthUser = await authService.validateAccessToken(decode(accessToken));
+      const { accessToken } = await authService.signIn(
+        { email: user.email, password: PASSWORD },
+        CLIENT,
+      );
+      const identity: AuthUser = await authService.validateAccessToken(
+        decode(accessToken),
+      );
 
       await authService.signOut(identity);
 
-      await expect(authService.validateAccessToken(decode(accessToken))).rejects.toThrow(
+      await expect(
+        authService.validateAccessToken(decode(accessToken)),
+      ).rejects.toThrow(
         new UnauthorizedException(AUTH_MESSAGES.INVALID_SESSION),
       );
     });
@@ -277,10 +356,16 @@ describe('AuthService', () => {
     it('refuses a token whose subject is not the session owner', async () => {
       const user = await buildUser();
       givenUsers(user);
-      const { accessToken } = await authService.signIn({ email: user.email, password: PASSWORD }, CLIENT);
+      const { accessToken } = await authService.signIn(
+        { email: user.email, password: PASSWORD },
+        CLIENT,
+      );
 
       await expect(
-        authService.validateAccessToken({ ...decode(accessToken), sub: uuidv4() }),
+        authService.validateAccessToken({
+          ...decode(accessToken),
+          sub: uuidv4(),
+        }),
       ).rejects.toThrow(UnauthorizedException);
     });
   });

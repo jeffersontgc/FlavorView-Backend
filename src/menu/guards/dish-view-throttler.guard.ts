@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { GqlThrottlerGuard } from '../../common/guards/gql-throttler.guard.js';
-import { DISH_VIEW_THROTTLE, DISH_VIEW_THROTTLER } from '../../utils/constants.js';
+import {
+  DISH_VIEW_THROTTLE,
+  DISH_VIEW_THROTTLER,
+} from '../../utils/constants.js';
 
 /**
  * Dish view limit per client IP (inherited tracker; the request is read from

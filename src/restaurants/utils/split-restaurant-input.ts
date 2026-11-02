@@ -20,14 +20,17 @@ export type SplitRestaurantInput<T> = {
 };
 
 // Splits a flat restaurant input between the two tables; fields not sent stay out of both parts.
-export const splitRestaurantInput = <T extends object>(input: T): SplitRestaurantInput<T> => {
+export const splitRestaurantInput = <T extends object>(
+  input: T,
+): SplitRestaurantInput<T> => {
   const restaurantFields: Record<string, unknown> = {};
   const configFields: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(input)) {
     (isConfigField(field) ? configFields : restaurantFields)[field] = value;
   }
   return {
-    restaurantFields: restaurantFields as SplitRestaurantInput<T>['restaurantFields'],
+    restaurantFields:
+      restaurantFields as SplitRestaurantInput<T>['restaurantFields'],
     configFields: configFields as SplitRestaurantInput<T>['configFields'],
   };
 };

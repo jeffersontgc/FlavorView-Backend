@@ -21,18 +21,26 @@ export class AnalyticsEventsRepository {
   }
 
   // Views per dish of the restaurant since the date, in one grouped query (events of deleted dishes have no dish).
-  async countDishViewsSince(restaurantId: number, since: Date): Promise<DishViewCount[]> {
+  async countDishViewsSince(
+    restaurantId: number,
+    since: Date,
+  ): Promise<DishViewCount[]> {
     const rows = await this.eventRepo
       .createQueryBuilder('event')
       .select('event.dishId', 'dishId')
       .addSelect('COUNT(*)', 'views')
       .where('event.restaurantId = :restaurantId', { restaurantId })
-      .andWhere('event.eventType = :eventType', { eventType: AnalyticsEventType.DISH_VIEW })
+      .andWhere('event.eventType = :eventType', {
+        eventType: AnalyticsEventType.DISH_VIEW,
+      })
       .andWhere('event.createdAt >= :since', { since })
       .andWhere('event.dishId IS NOT NULL')
       .groupBy('event.dishId')
       .getRawMany<{ dishId: number; views: string }>();
 
-    return rows.map((row) => ({ dishId: row.dishId, views: Number(row.views) }));
+    return rows.map((row) => ({
+      dishId: row.dishId,
+      views: Number(row.views),
+    }));
   }
 }

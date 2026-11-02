@@ -34,8 +34,13 @@ export class RestaurantConfig {
   @Column({ name: 'restaurant_id', type: 'integer' })
   restaurantId: number;
 
-  @OneToOne(() => Restaurant, (restaurant) => restaurant.config, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'restaurant_id', foreignKeyConstraintName: 'FK_restaurant_configs_restaurant_id' })
+  @OneToOne(() => Restaurant, (restaurant) => restaurant.config, {
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'restaurant_id',
+    foreignKeyConstraintName: 'FK_restaurant_configs_restaurant_id',
+  })
   restaurant?: Relation<Restaurant>;
 
   // Currency `price` columns are stored in.
@@ -97,10 +102,20 @@ export class RestaurantConfig {
 
   // Guests' Wi-Fi printed on the owner's table card. No @Field on purpose: only the owner reads it,
   // through OwnerRestaurant.wifi (OwnerRestaurantResolver); public types never copy it.
-  @Column({ name: 'wifi_ssid', type: 'varchar', length: COLUMN_LENGTH.WIFI_SSID, nullable: true })
+  @Column({
+    name: 'wifi_ssid',
+    type: 'varchar',
+    length: COLUMN_LENGTH.WIFI_SSID,
+    nullable: true,
+  })
   wifiSsid: string | null;
 
-  @Column({ name: 'wifi_password', type: 'varchar', length: COLUMN_LENGTH.WIFI_PASSWORD, nullable: true })
+  @Column({
+    name: 'wifi_password',
+    type: 'varchar',
+    length: COLUMN_LENGTH.WIFI_PASSWORD,
+    nullable: true,
+  })
   wifiPassword: string | null;
 
   @Column({

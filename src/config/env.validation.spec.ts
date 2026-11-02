@@ -2,6 +2,7 @@ import { envValidationSchema } from './env.validation.js';
 
 const ACCESS_SECRET = 'a'.repeat(40);
 const REFRESH_SECRET = 'b'.repeat(40);
+const MENU_PREVIEW_SECRET = 'd'.repeat(40);
 const WEBHOOK_SECRET = 'c'.repeat(40);
 
 const BASE_ENV = {
@@ -12,6 +13,7 @@ const BASE_ENV = {
   POSTGRES_DB: 'web_be',
   ACCESS_TOKEN_SECRET: ACCESS_SECRET,
   REFRESH_TOKEN_SECRET: REFRESH_SECRET,
+  MENU_PREVIEW_TOKEN_SECRET: MENU_PREVIEW_SECRET,
   PHOTOGRAMMETRY_PROVIDER: 'fake',
 };
 
@@ -177,6 +179,32 @@ describe('envValidationSchema (scan settings)', () => {
     ).toBeUndefined();
     expect(errorOf({ FAKE_PROVIDER_FAIL: 'yes' })).toContain(
       'FAKE_PROVIDER_FAIL',
+    );
+  });
+});
+
+describe('envValidationSchema (menu preview secret)', () => {
+  const { MENU_PREVIEW_TOKEN_SECRET: _secret, ...WITHOUT_PREVIEW_SECRET } =
+    BASE_ENV;
+
+  it('requires MENU_PREVIEW_TOKEN_SECRET', () => {
+    expect(
+      envValidationSchema.validate(WITHOUT_PREVIEW_SECRET).error?.message,
+    ).toContain('MENU_PREVIEW_TOKEN_SECRET');
+  });
+
+  it('refuses the access or the refresh secret as the preview secret', () => {
+    expect(errorOf({ MENU_PREVIEW_TOKEN_SECRET: ACCESS_SECRET })).toContain(
+      'MENU_PREVIEW_TOKEN_SECRET',
+    );
+    expect(errorOf({ MENU_PREVIEW_TOKEN_SECRET: REFRESH_SECRET })).toContain(
+      'MENU_PREVIEW_TOKEN_SECRET',
+    );
+  });
+
+  it('refuses a short secret', () => {
+    expect(errorOf({ MENU_PREVIEW_TOKEN_SECRET: 'short' })).toContain(
+      'MENU_PREVIEW_TOKEN_SECRET',
     );
   });
 });
